@@ -680,3 +680,4 @@ fn a_page_break_inside_a_paragraph_starts_the_next_page_and_two_leave_one_empty(
     // Without one, all on page 1.
     assert_eq!(caret_top("a\u{2028}b\nc", 7).0, 20.0);
 }
+
