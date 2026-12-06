@@ -2234,6 +2234,8 @@ example, and `spikes/paged/check.py` checks every point below headless.
   `edit.set_paragraph(line, attrs)` (neither is an edit); and format the paragraphs the
   selection touches, as one edit, with `edit.format_paragraphs(|a| a.align = ParagraphAlign::Center)`.
   A list item can be styled and indented too: its indent adds to its level's.
+  `.list_labels(labels)` gives each list item, by its paragraph's index, a label of the app's
+  own (`a)`, `1.1.`, `(i)`, a bullet character) in place of the field's count or bullet.
 - **Splitting and merging**: Return copies a paragraph's attributes to the new one, without
   its page break. After `edit.set_paragraph_ids(next)` the new paragraph takes `next` as its
   `id`, the one after it `next + 1`, and `edit.next_paragraph_id()` gives the counter back to

@@ -18,6 +18,19 @@ impl El {
         self
     }
 
+    /// On a [`text_input`]: the label each list item shows in front of it, by its paragraph's
+    /// index (its line), in place of the field's own count (`1.`, `2.`) or bullet: Word's
+    /// `a)`, `1.1.` or `(i)`, or a bullet character, which the app counts itself. A paragraph
+    /// with None, or past the list's end, keeps the field's own. Only a list item
+    /// ([`Block::Bullet`](crate::Block::Bullet), [`Block::Numbered`](crate::Block::Numbered))
+    /// shows one.
+    pub fn list_labels(mut self, labels: impl Into<Rc<[Option<Rc<str>>]>>) -> El {
+        if let Some(t) = self.text.as_mut() {
+            t.cold.list_labels = Some(labels.into());
+        }
+        self
+    }
+
     /// On a [`text_input`]: the fill and the border of its locked atoms' boxes
     /// ([`ParagraphAttrs::atom`](crate::ParagraphAttrs)), over the defaults.
     pub fn atom_colors(mut self, fill: Color, border: Color) -> El {
@@ -185,6 +198,7 @@ fn paragraph(t: &TextSpec, k: usize, (a, b): (usize, usize), last: bool, e: &mut
         // A chip lies inside one line; one across a newline has no paragraph to sit in.
         cold.pills = t.cold.pills.iter().filter(|c| a32 <= c.start && c.end <= b32).map(|c| crate::text::PillChip { start: c.start - a32, end: c.end - a32, ..c.clone() }).collect();
         cold.blocks = t.cold.blocks.get(k).copied().into_iter().collect();
+        cold.list_labels = t.cold.list_labels.as_ref().map(|l| Rc::from([l.get(k).cloned().flatten()]));
         cold.soft_breaks.clear();
         if k > 0 {
             cold.text_indent = 0.0;
