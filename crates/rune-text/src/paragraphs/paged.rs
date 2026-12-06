@@ -7,7 +7,7 @@
 //! them on their page with no mapping of its own.
 
 use super::*;
-use crate::{PageFlow, ParagraphAlign, ParagraphStyle};
+use crate::{PageFlow, ParagraphAlign, ParagraphStyle, PAGE_BREAK};
 
 /// A field's pages in device px. Page `i`'s top is its point position (`PageFlow::page_top`)
 /// rounded once, and its bottom the point position of its end rounded the same way, so the
@@ -174,10 +174,11 @@ impl TextSystem {
     /// above them (the last layout's, when `kept` moved the same lines and `layout` is not new).
     /// A locked atom is one block as tall as the app made it, its label in the middle.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn place_on_page(&mut self, pager: &Pager<'_>, y: f64, first: bool, own: &Own, shape: Shape, layout: Rc<Layout<Ink>>, height: f32, kept: Option<&Paragraph>, fresh: bool, blocks: &[Block], (indent, size): (f32, f32), scale: f32, max_width: Option<f32>) -> Placed {
+    pub(super) fn place_on_page(&mut self, pager: &Pager<'_>, y: f64, first: bool, own: &Own, shape: Shape, layout: Rc<Layout<Ink>>, height: f32, kept: Option<&Paragraph>, fresh: bool, blocks: &[Block], (indent, size): (f32, f32), scale: f32, max_width: Option<f32>, text: &str) -> Placed {
         let total = shape.atom.map_or(height, |h| h.max(height));
         let lead = f64::from(((total - height) / 2.0).round());
-        let spot = place(pager, y, first, own, total, || if shape.atom.is_some() { vec![(0.0, total)] } else { lines_of(&layout, height) });
+        let breaks = if shape.atom.is_none() && pager.pages.is_some() { page_breaks(&layout, text) } else { Vec::new() };
+        let spot = place(pager, y, first, own, total, &breaks, || if shape.atom.is_some() { vec![(0.0, total)] } else { lines_of(&layout, height) });
         let natural_height = height;
         let height = height + spot.gaps.iter().map(|g| g.1).sum::<f32>();
         let (layout, natural) = if spot.gaps.is_empty() {
@@ -194,8 +195,18 @@ impl TextSystem {
     }
 }
 
+/// The lines of a paragraph laid out from `text` that start a page: each after a line that
+/// ends in U+2029, a page break inside the paragraph.
+fn page_breaks(layout: &Layout<Ink>, text: &str) -> Vec<u32> {
+    if !text.contains(PAGE_BREAK) { return Vec::new(); }
+    layout.lines().enumerate().skip(1).filter(|(k, _)| {
+        let end = layout.get(k - 1).map_or(0, |l| l.text_range().end);
+        text.get(..end).is_some_and(|before| before.ends_with(PAGE_BREAK))
+    }).map(|(k, _)| k as u32).collect()
+}
+
 /// Places a paragraph `height` px tall after what ends at `y`, the room below the last one
-/// included. `forced` starts it on a new page. `lines` gives its lines' tops and bottoms in its
+/// included. `forced` starts it on a new page, and each of `breaks` a line of it. `lines` gives its lines' tops and bottoms in its
 /// layout, and is asked only when it doesn't fit what is left of its page. The room above is
 /// dropped at the top of a page the paragraph flowed onto, and kept under a forced break.
 ///
@@ -205,7 +216,7 @@ impl TextSystem {
 /// With [`Pages::keep`], the line that starts a page is never the paragraph's second (its
 /// first would stand alone at the page's end: an orphan) nor its last (a widow): one more line
 /// goes with it, or the whole paragraph.
-fn place(pager: &Pager<'_>, y: f64, first: bool, own: &Own, height: f32, lines: impl FnOnce() -> Vec<(f32, f32)>) -> Spot {
+fn place(pager: &Pager<'_>, y: f64, first: bool, own: &Own, height: f32, breaks: &[u32], lines: impl FnOnce() -> Vec<(f32, f32)>) -> Spot {
     let Some(p) = pager.pages else { return Spot { top: y + own.before, gaps: Vec::new() } };
     let mut y = y;
     // What came before ended on a page, and its room below ran past the page's end, or on into
@@ -222,7 +233,7 @@ fn place(pager: &Pager<'_>, y: f64, first: bool, own: &Own, height: f32, lines: 
     // The paragraph is drawn at whole pixels (`top.round()`), so it is fitted there too.
     let mut top = if flowed { y } else { (y + own.before).round() };
     let mut bottom = p.bottom_of(page);
-    if top + f64::from(height) <= bottom {
+    if top + f64::from(height) <= bottom && breaks.is_empty() {
         return Spot { top, gaps: Vec::new() };
     }
     let lines = lines();
@@ -236,12 +247,14 @@ fn place(pager: &Pager<'_>, y: f64, first: bool, own: &Own, height: f32, lines: 
         let line_bottom = top + shift + f64::from(lines[i].1);
         // A line alone on its page stays there, however tall.
         let pinned = |k: usize, page: usize| k == 0 && opened && page == start_page;
-        if line_bottom <= bottom || line_top(i, top, shift) <= p.top_of(page) || pinned(i, page) {
+        // A page break before the line moves it to the next page, whatever fits.
+        let broken = i > page_first && breaks.contains(&(i as u32));
+        if !broken && (line_bottom <= bottom || line_top(i, top, shift) <= p.top_of(page) || pinned(i, page)) {
             i += 1;
             continue;
         }
         let mut j = i;
-        if p.keep {
+        if p.keep && !broken {
             if j + 1 == n && j >= 2 { j -= 1; }
             if j == 1 && page_first == 0 { j = 0; }
             // A line already at its page's top can't move further.

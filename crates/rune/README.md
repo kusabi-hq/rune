@@ -2282,7 +2282,9 @@ example, and `spikes/paged/check.py` checks every point below headless.
 - **Pages**: `.page_flow(PageFlow::new(page_height, gap))` lays the field's lines into pages. A
   line that doesn't fit its page moves whole to the next, and the caret, presses, selection
   boxes, caret follow and the input method's cursor rectangle follow it. A paragraph with
-  `page_break_before` starts a page. A paragraph's first two lines stay together and so do its
+  `page_break_before` starts a page, and inside a paragraph the line after a `PAGE_BREAK`
+  (U+2029, which the app puts into the text: typing and pasting never do) starts one; two in a
+  row leave an empty page. A paragraph's first two lines stay together and so do its
   last two (`PageFlow::keep_lines(false)` turns that off). The room above a paragraph is dropped
   at the top of a page it flowed onto and kept after a forced break. The field is always whole
   pages tall. `cx.pages("editor")` is its page count in the commit that changed it, so the

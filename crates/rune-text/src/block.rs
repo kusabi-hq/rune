@@ -62,6 +62,11 @@ pub enum ParagraphAlign {
     Justified,
 }
 
+/// A page break inside a paragraph of a field with `El::page_flow`: the line after it starts
+/// the next page. Elsewhere it is a line break. Typing and pasting never insert it: the app
+/// puts it into the text.
+pub const PAGE_BREAK: char = '\u{2029}';
+
 /// What a paragraph's own layout reads of its attributes: its style, alignment, the bits of its
 /// left, first-line and right indents and its line height, and whether it is an atom.
 #[doc(hidden)]

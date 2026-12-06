@@ -660,3 +660,23 @@ fn paragraph_attributes_compare_by_what_they_say() {
     let wild = a.space(f32::NAN, -3.0).line_height(f32::INFINITY).right_indent(-2.0).clean();
     assert_eq!(wild, a.space(0.0, 0.0));
 }
+
+
+#[test]
+fn a_page_break_inside_a_paragraph_starts_the_next_page_and_two_leave_one_empty() {
+    // Pages 100 px tall with 20 between: the first page starts at 0, the second at 120, the third at 240.
+    let style = TextStyle::new(8.0, 400.0).lh(10.0).mono();
+    let caret_top = |text: &str, at: usize| {
+        let mut spec = rich_input(text, &[], style, false, TextDir::Auto);
+        spec.flow = Some(Flowed { styles: &[], page: Some(PageFlow::new(100.0, 20.0)), attrs: &[], key: 1, styles_key: 1 });
+        let tl = mono_text_system().layout_text(&spec, true, 1.0, Some(300.0), Alignment::Start, None);
+        (tl.view().caret(at, Affinity::Downstream, 1.0).y0, as_paragraphs(&tl).height)
+    };
+    let one = "a\u{2029}b\nc";
+    assert_eq!(caret_top(one, one.find('b').unwrap()).0, 120.0, "the line after the break starts page 2");
+    assert_eq!(caret_top(one, one.find('c').unwrap()).0, 130.0, "the next paragraph follows on page 2");
+    let two = "a\u{2029}\u{2029}b";
+    assert_eq!(caret_top(two, two.find('b').unwrap()), (240.0, 340.0), "page 2 stands empty, and the field ends with page 3");
+    // Without one, all on page 1.
+    assert_eq!(caret_top("a\u{2028}b\nc", 7).0, 20.0);
+}
