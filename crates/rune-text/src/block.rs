@@ -62,6 +62,11 @@ pub enum ParagraphAlign {
     Justified,
 }
 
+/// What a paragraph's own layout reads of its attributes: its style, alignment, the bits of its
+/// left, first-line and right indents and its line height, and whether it is an atom.
+#[doc(hidden)]
+pub type LayoutBits = (u16, ParagraphAlign, [u32; 4], bool);
+
 /// A paragraph's attributes: one per `\n`-delimited line of a field's text, beside its
 /// [`Block`]. More fields may come, so build one from `ParagraphAttrs::default()` and the
 /// methods here. It compares and hashes by its bits.
@@ -76,6 +81,15 @@ pub struct ParagraphAttrs {
     pub indent: f32,
     /// Points the first line starts in from the others: negative hangs it out.
     pub first_line_indent: f32,
+    /// Points every line ends in from the right.
+    pub right_indent: f32,
+    /// Points above the paragraph in place of its style's; `None` keeps the style's.
+    pub space_before: Option<f32>,
+    /// Points below it in place of its style's; `None` keeps the style's.
+    pub space_after: Option<f32>,
+    /// The height of each of its lines in points, in place of its style's; 0 keeps the
+    /// style's.
+    pub line_height: f32,
     /// Starts the paragraph on a new page of a field with `El::page_flow`.
     pub page_break_before: bool,
     /// A locked atom this many points tall: the paragraph's text is its label, the caret steps
@@ -94,6 +108,12 @@ impl ParagraphAttrs {
         [(self.indent * scale).round(), (self.first_line_indent * scale).round()]
     }
 
+    /// Its right indent in device px at `scale`, rounded as the others are.
+    #[doc(hidden)]
+    pub fn right_indent_px(&self, scale: f32) -> f32 {
+        (self.right_indent * scale).round()
+    }
+
     pub fn style(mut self, style: u16) -> Self {
         self.style = style;
         self
@@ -107,6 +127,24 @@ impl ParagraphAttrs {
     /// The left indent, and the first line's on top of it.
     pub fn indent(mut self, left: f32, first_line: f32) -> Self {
         (self.indent, self.first_line_indent) = (left, first_line);
+        self
+    }
+
+    /// The right indent.
+    pub fn right_indent(mut self, right: f32) -> Self {
+        self.right_indent = right;
+        self
+    }
+
+    /// The room above and below it, in place of its style's.
+    pub fn space(mut self, before: f32, after: f32) -> Self {
+        (self.space_before, self.space_after) = (Some(before), Some(after));
+        self
+    }
+
+    /// The height of each of its lines, in place of its style's.
+    pub fn line_height(mut self, height: f32) -> Self {
+        self.line_height = height;
         self
     }
 
@@ -126,21 +164,37 @@ impl ParagraphAttrs {
         self
     }
 
-    fn bits(&self) -> (u16, ParagraphAlign, u32, u32, bool, Option<u32>, u64) {
-        (self.style, self.align, self.indent.to_bits(), self.first_line_indent.to_bits(), self.page_break_before, self.atom.map(f32::to_bits), self.id)
+    fn bits(&self) -> (LayoutBits, [Option<u32>; 2], bool, Option<u32>, u64) {
+        (self.layout_bits(), self.space_bits(), self.page_break_before, self.atom.map(f32::to_bits), self.id)
     }
 
-    /// What the paragraph's own layout depends on: not its page break or id, which only place
-    /// it or name it.
+    fn space_bits(&self) -> [Option<u32>; 2] {
+        // `-0.0 + 0.0` is `0.0`, so equal spaces compare alike.
+        [self.space_before, self.space_after].map(|s| s.map(|v| (v + 0.0).to_bits()))
+    }
+
+    /// What the paragraph's own layout depends on: not its room, page break or id, which only
+    /// place it or name it.
     #[doc(hidden)]
-    pub fn layout_bits(&self) -> (u16, ParagraphAlign, u32, u32, bool) {
-        (self.style, self.align, self.indent.to_bits(), self.first_line_indent.to_bits(), self.atom.is_some())
+    pub fn layout_bits(&self) -> LayoutBits {
+        let b = |v: f32| (v + 0.0).to_bits();
+        (self.style, self.align, [b(self.indent), b(self.first_line_indent), b(self.right_indent), b(self.line_height)], self.atom.is_some())
     }
 
     /// What the field's layout depends on: everything but the id.
     #[doc(hidden)]
     pub fn flow_bits(&self) -> impl std::hash::Hash {
-        (self.layout_bits(), self.page_break_before, self.atom.map(f32::to_bits))
+        (self.layout_bits(), self.space_bits(), self.page_break_before, self.atom.map(f32::to_bits))
+    }
+
+    /// Takes `head`'s look: its style, alignment, indents and line height. A soft line keeps its
+    /// paragraph's look this way.
+    #[doc(hidden)]
+    pub fn look_of(&mut self, head: &ParagraphAttrs) -> bool {
+        let was = self.layout_bits();
+        (self.style, self.align, self.indent, self.first_line_indent, self.right_indent, self.line_height) =
+            (head.style, head.align, head.indent, head.first_line_indent, head.right_indent, head.line_height);
+        was != self.layout_bits()
     }
 
     /// Finite numbers only, an atom at least a point tall.
@@ -149,6 +203,10 @@ impl ParagraphAttrs {
         let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
         self.indent = finite(self.indent).max(0.0);
         self.first_line_indent = finite(self.first_line_indent);
+        self.right_indent = finite(self.right_indent).max(0.0);
+        self.space_before = self.space_before.map(|v| finite(v).max(0.0));
+        self.space_after = self.space_after.map(|v| finite(v).max(0.0));
+        self.line_height = finite(self.line_height).max(0.0);
         self.atom = self.atom.map(|h| finite(h).max(1.0));
         self
     }

@@ -597,3 +597,66 @@ fn a_span_moved_with_the_tail_that_now_starts_before_the_edit_lays_out_as_a_fres
     assert_eq!(carets(&next, new), carets(&fresh, new));
     assert_eq!(next.view().height(), fresh.view().height());
 }
+
+/// Each paragraph's top and height, laid out in mono 10 px lines with `styles` and `attrs`.
+fn tops(content: &str, styles: &[ParagraphStyle], attrs: &[ParagraphAttrs], max_w: f32) -> Vec<(f32, f32)> {
+    let style = TextStyle::new(8.0, 400.0).lh(10.0).mono();
+    let mut spec = rich_input(content, &[], style, false, TextDir::Auto);
+    spec.flow = Some(Flowed { styles, page: Some(PageFlow::new(1000.0, 0.0)), attrs, key: 1, styles_key: 1 });
+    let tl = mono_text_system().layout_text(&spec, true, 1.0, Some(max_w), Alignment::Start, None);
+    as_paragraphs(&tl).paragraphs.iter().map(|p| (p.y, p.height)).collect()
+}
+
+#[test]
+fn a_paragraphs_own_room_and_line_height_lay_it_out_as_a_style_of_them_does() {
+    let style = TextStyle::new(8.0, 400.0).lh(10.0).mono();
+    let text = "a\nb b b b b b b b b b b b b b b b b b b b b b b b b b b b b b\nc";
+    // The second paragraph's own room and line height ...
+    let base = [ParagraphStyle::new(style).space(3.0, 25.0)];
+    let own = [ParagraphAttrs::default(), ParagraphAttrs::default().space(10.0, 0.0).line_height(17.0), ParagraphAttrs::default()];
+    // ... and a style that has them.
+    let both = [base[0], ParagraphStyle::new(style.lh(17.0)).space(10.0, 0.0)];
+    let styled = [ParagraphAttrs::default(), ParagraphAttrs::default().style(1), ParagraphAttrs::default()];
+    let (a, b) = (tops(text, &base, &own, 100.0), tops(text, &both, &styled, 100.0));
+    assert_eq!(a, b);
+    assert!(a[1].1 >= 34.0, "the long paragraph is at least two lines of 17: {a:?}");
+    assert_ne!(a, tops(text, &base, &[ParagraphAttrs::default(); 3], 100.0), "the attributes change the layout");
+
+    // Room of its own may be none, which is not the style's.
+    let none = [ParagraphAttrs::default(), ParagraphAttrs::default().space(0.0, 0.0), ParagraphAttrs::default()];
+    let t = tops(text, &base, &none, 1000.0);
+    assert_eq!(t[1].0, t[0].0 + t[0].1 + 25.0, "only the first paragraph's room below stands between them: {t:?}");
+}
+
+#[test]
+fn a_right_indent_lays_a_paragraph_out_as_a_narrower_field_does() {
+    let style = TextStyle::new(14.0, 400.0);
+    let (scale, max_w, caret_w, right) = (2.0, 400.0, 3.0, 50.0);
+    let text = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen\n";
+    let narrow = max_w - right * scale;
+    for align in [ParagraphAlign::Left, ParagraphAlign::Right, ParagraphAlign::Center, ParagraphAlign::Justified] {
+        let mut ts = TextSystem::default();
+        let indented = [ParagraphAttrs::default().right_indent(right).align(align); 2];
+        let laid = ts.layout_text(&document(input(text, &[], style, TextDir::Fixed(Flow::Ltr)), &indented, 400), true, scale, Some(max_w), Alignment::Start, None);
+        let plain = [ParagraphAttrs::default().align(align); 2];
+        let narrower = ts.layout_text(&document(input(text, &[], style, TextDir::Fixed(Flow::Ltr)), &plain, 401), true, scale, Some(narrow), Alignment::Start, None);
+        assert!(laid.view().range_boxes(0, text.len() - 1, false).len() > 1, "{align:?}: the text wraps");
+        assert_eq!(carets(&laid, text), carets(&narrower, text), "{align:?}");
+    }
+    let right_aligned = [ParagraphAttrs::default().right_indent(right).align(ParagraphAlign::Right); 2];
+    let laid = TextSystem::default().layout_text(&document(input(text, &[], style, TextDir::Fixed(Flow::Ltr)), &right_aligned, 402), true, scale, Some(max_w), Alignment::Start, None);
+    let empty = laid.view().caret(text.len(), Affinity::Downstream, caret_w).x0;
+    assert_eq!(empty as f32, narrow - caret_w, "the empty right-aligned paragraph's caret stands before the indent");
+}
+
+#[test]
+fn paragraph_attributes_compare_by_what_they_say() {
+    let a = ParagraphAttrs::default();
+    assert_ne!(a, a.space(0.0, 0.0), "no room of its own is not room of none");
+    assert_eq!(a.space(-0.0, 0.0), a.space(0.0, 0.0));
+    assert_ne!(a.layout_bits(), a.right_indent(1.0).layout_bits());
+    assert_ne!(a.layout_bits(), a.line_height(12.0).layout_bits());
+    assert_eq!(a.layout_bits(), a.space(4.0, 2.0).layout_bits(), "room places a paragraph, it does not lay it out");
+    let wild = a.space(f32::NAN, -3.0).line_height(f32::INFINITY).right_indent(-2.0).clean();
+    assert_eq!(wild, a.space(0.0, 0.0));
+}

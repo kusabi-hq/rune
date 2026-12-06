@@ -310,7 +310,7 @@ impl<'a> TextFlow<'a> {
         // Where line breaking starts its first line, the right padding it keeps, and how much
         // room that leaves.
         let left = (p.pad[0] + p.shape.indent[0] + p.shape.indent[1]).max(0.0);
-        let right = if p.pad[1] > 0.0 { left } else { p.pad[1] };
+        let right = (if p.pad[1] > 0.0 { left } else { p.pad[1] }) + p.shape.indent[2].max(0.0);
         let rtl = p.flow == Flow::Rtl;
         // The side the text of its alignment stands on: its reading direction's start or end,
         // or the side an alignment names.

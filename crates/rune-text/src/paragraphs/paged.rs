@@ -74,9 +74,12 @@ impl<'a> Pager<'a> {
     /// Gives the room, the text style and its line height in px.
     pub(super) fn own(&self, attrs: ParagraphAttrs, field: TextStyle, scale: f32) -> (Own, TextStyle, f32) {
         let own = self.styles.get(attrs.style as usize);
-        let style = own.map_or(field, |o| o.text);
+        let mut style = own.map_or(field, |o| o.text);
+        if attrs.line_height > 0.0 { style.line_height = attrs.line_height; }
         let px = |pt: f32| f64::from((pt * scale).round());
-        let room = Own { before: own.map_or(0.0, |o| px(o.space_before)), after: own.map_or(0.0, |o| px(o.space_after)), page_break: attrs.page_break_before };
+        let before = attrs.space_before.or(own.map(|o| o.space_before)).unwrap_or(0.0);
+        let after = attrs.space_after.or(own.map(|o| o.space_after)).unwrap_or(0.0);
+        let room = Own { before: px(before), after: px(after), page_break: attrs.page_break_before };
         (room, style, style.line_px() * scale)
     }
 
@@ -97,15 +100,16 @@ impl<'a> Pager<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct Shape {
     pub(super) align: Alignment,
-    /// What every line starts in from the left, and the first line on top of that.
-    pub(super) indent: [f32; 2],
+    /// What every line starts in from the left, the first line on top of that, and what every
+    /// line ends in from the right.
+    pub(super) indent: [f32; 3],
     /// A locked atom's height.
     pub(super) atom: Option<f32>,
 }
 
 impl Shape {
     /// No attributes: the field's alignment, no indents, no atom.
-    pub(super) const NONE: Shape = Shape { align: Alignment::Start, indent: [0.0; 2], atom: None };
+    pub(super) const NONE: Shape = Shape { align: Alignment::Start, indent: [0.0; 3], atom: None };
 
     /// `attrs` in a field whose own alignment is `align`: a left-aligned paragraph keeps the
     /// field's, and an atom's label is centred.
@@ -116,11 +120,12 @@ impl Shape {
             (None, ParagraphAlign::Right) => Alignment::Right,
             (None, ParagraphAlign::Justified) => Alignment::Justify,
         };
-        Shape { align, indent: attrs.indent_px(scale), atom: attrs.atom.map(|h| (h * scale).round()) }
+        let [left, first] = attrs.indent_px(scale);
+        Shape { align, indent: [left, first, attrs.right_indent_px(scale)], atom: attrs.atom.map(|h| (h * scale).round()) }
     }
 
     pub(super) fn indented(self) -> bool {
-        self.indent != [0.0; 2]
+        self.indent != [0.0; 3]
     }
 }
 
@@ -283,7 +288,7 @@ pub(crate) struct RichKeyed {
     pub(super) lines: Vec<LineKey>,
 }
 
-pub(super) type LineKey = (Block, (u16, ParagraphAlign, u32, u32, bool));
+pub(super) type LineKey = (Block, crate::block::LayoutBits);
 
 /// Paragraph `k`'s block and the attributes its layout reads.
 pub(super) fn line_key(spec: &TextInput<'_>, k: usize) -> LineKey {

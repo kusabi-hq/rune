@@ -2224,8 +2224,11 @@ example, and `spikes/paged/check.py` checks every point below headless.
   `Span::family`, `Span::highlight` and `Span::baseline`.
 - **Paragraph attributes** (`ParagraphAttrs`): beside its `Block`, each paragraph has a `style`
   (an index into `.paragraph_styles(vec![ParagraphStyle::new(text_style).space(before, after)])`),
-  an `align` (`ParagraphAlign::Left`, `Center`, `Right`, `Justified`), an `indent` and a
-  `first_line_indent` in points, `page_break_before`, an `id` and an `atom`. Read them with
+  an `align` (`ParagraphAlign::Left`, `Center`, `Right`, `Justified`), an `indent`, a
+  `first_line_indent` and a `right_indent` in points, `page_break_before`, an `id` and an
+  `atom`. `space_before`, `space_after` (`.space(before, after)`) and `line_height` set the
+  paragraph's room and line height in place of its style's: `None` and 0 keep the style's. A
+  soft line takes its paragraph's indents and line height with its style. Read them with
   `edit.paragraph(line)`, `edit.paragraph_attrs()`, `edit.active_paragraph()` and
   `edit.paragraphs()`; set all of them with `edit.set_paragraph_attrs(list)` or one with
   `edit.set_paragraph(line, attrs)` (neither is an edit); and format the paragraphs the
