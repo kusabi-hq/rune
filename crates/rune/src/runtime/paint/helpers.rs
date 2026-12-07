@@ -30,7 +30,7 @@ pub(in crate::runtime) fn emit_block_decorations(
     let mut list_counts = [0u32; (MAX_LIST_LEVEL as usize) + 1];
     let mut code_run: Option<(f32, f32)> = None;
     let mut quote_run: Option<(f32, f32)> = None;
-    let mut markers: Vec<(f32, f32, Block, u32)> = Vec::new();
+    let mut markers: Vec<(f32, f32, Block, u32, usize)> = Vec::new();
 
     let flush_code = |instances: &mut Vec<Instance>, run: &mut Option<(f32, f32)>| {
         if let Some((top, bot)) = run.take() {
@@ -116,7 +116,7 @@ pub(in crate::runtime) fn emit_block_decorations(
                     list_counts[l] = 0;
                     if !is_soft {
                         let indent = marker_x((blk.indent_pt(para_size(spec, para_idx)) * s).round(), spec.cold.attrs.get(para_idx), s);
-                        markers.push((indent, baseline, blk, 0));
+                        markers.push((indent, baseline, blk, 0, para_idx));
                     }
                 }
                 Block::Numbered(lvl) => {
@@ -127,7 +127,7 @@ pub(in crate::runtime) fn emit_block_decorations(
                     if !is_soft {
                         list_counts[l] += 1;
                         let indent = marker_x((blk.indent_pt(para_size(spec, para_idx)) * s).round(), spec.cold.attrs.get(para_idx), s);
-                        markers.push((indent, baseline, blk, list_counts[l]));
+                        markers.push((indent, baseline, blk, list_counts[l], para_idx));
                     }
                 }
                 Block::Paragraph | Block::Quote | Block::Code => {
@@ -157,11 +157,11 @@ pub(in crate::runtime) fn emit_block_decorations(
             Block::Quote => quote_run = Some((top, bot)),
             Block::Bullet(_) => {
                 let indent = (blk.indent_pt(spec.style.size) * s).round();
-                markers.push((indent, baseline, blk, 0));
+                markers.push((indent, baseline, blk, 0, 0));
             }
             Block::Numbered(_) => {
                 let indent = (blk.indent_pt(spec.style.size) * s).round();
-                markers.push((indent, baseline, blk, 1));
+                markers.push((indent, baseline, blk, 1, 0));
             }
             Block::Paragraph => {}
         }
@@ -173,7 +173,10 @@ pub(in crate::runtime) fn emit_block_decorations(
     if !markers.is_empty() {
         let marker_color = spec.rich_style().marker.unwrap_or_else(|| text_color.alpha(0.68));
         let mc = premul(marker_color, o, srgb);
-        for (indent_px, baseline_y, blk, num) in markers {
+        for (indent_px, baseline_y, blk, num, para) in markers {
+            let own = spec.cold.list_labels.as_ref().and_then(|l| l.get(para).cloned().flatten());
+            let label = item_label(blk, num, own.as_deref());
+            let blk = match (blk, &label) { (Block::Bullet(l), Some(_)) => Block::Numbered(l), _ => blk };
             match blk {
                 Block::Bullet(lvl) => {
                     let d = if tk == 1.0 { (4.5 * s).round().max(3.0) } else { (4.5 * s * tk).max(3.0 * tk) };
@@ -185,7 +188,7 @@ pub(in crate::runtime) fn emit_block_decorations(
                     instances.push(rect_inst([cx + glide[0], cy + glide[1], d, d], c, radius, clip, fade));
                 }
                 Block::Numbered(_) => {
-                    let label = format!("{num}.");
+                    let label = label.unwrap_or_default();
                     let ml = text_sys.layout_rich(&label, &[], spec.style, s, None);
                     let mw = ml.full_width();
                     let m_base = ml.lines().next().map_or(spec.style.size * 0.8 * s, |l| l.metrics().baseline);
@@ -437,6 +440,16 @@ fn para_size(spec: &TextSpec, k: usize) -> f32 {
     // A paragraph with no attributes of its own has the first style, as layout reads them.
     let style = spec.cold.paragraph_styles.as_ref().and_then(|s| s.get(spec.cold.attrs.get(k).map_or(0, |a| a.style) as usize));
     style.map_or(spec.style.size, |o| o.text.size)
+}
+
+/// The text a list item's marker shows: the app's own label, or the field's count for a
+/// numbered item. None draws the field's bullet.
+fn item_label(blk: crate::edit::Block, num: u32, own: Option<&str>) -> Option<String> {
+    match (blk, own) {
+        (crate::edit::Block::Bullet(_) | crate::edit::Block::Numbered(_), Some(own)) => Some(own.to_owned()),
+        (crate::edit::Block::Numbered(_), None) => Some(format!("{num}.")),
+        _ => None,
+    }
 }
 
 /// Where a list marker's line starts, in device px: its block's indent and what its paragraph's

@@ -96,7 +96,7 @@ impl TextEdit {
     }
 
     /// A soft line is part of its paragraph: it has its head's (the hard line it follows) block, style, alignment
-    /// and indents, so under a code head it is code, and under any other it is not, whatever edit joined or moved it.
+    /// indents and line height, so under a code head it is code, and under any other it is not, whatever edit joined or moved it.
     /// Cheap: it looks at the soft lines only.
     pub(super) fn mirror_soft_lines(&mut self) -> bool {
         let mut mirrored: Vec<usize> = Vec::new();
@@ -114,10 +114,7 @@ impl TextEdit {
             }
             if i < self.attrs.len() {
                 let head = self.attrs[i - 1];
-                let own = &mut self.attrs[i];
-                let (was, now) = ((own.style, own.align, own.indent.to_bits(), own.first_line_indent.to_bits()), (head.style, head.align, head.indent.to_bits(), head.first_line_indent.to_bits()));
-                if was != now {
-                    (own.style, own.align, own.indent, own.first_line_indent) = (head.style, head.align, head.indent, head.first_line_indent);
+                if self.attrs[i].look_of(&head) {
                     changed = true;
                 }
             }

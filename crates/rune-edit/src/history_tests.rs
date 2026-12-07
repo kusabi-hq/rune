@@ -58,3 +58,28 @@ fn a_mark_colour_is_on_the_8_bit_grid_and_survives_hex_bit_for_bit() {
         assert_eq!(back, once, "hex round trip is exact");
     }
 }
+
+#[test]
+fn a_saved_history_keeps_a_paragraphs_room_right_indent_and_line_height() {
+    let mut e = TextEdit::from_parts("one\ntwo", vec![], vec![]);
+    e.set_paragraph_attrs(vec![ParagraphAttrs::default(); 2]);
+    e.set_selection(0, 0);
+    e.format_paragraphs(|a| *a = a.right_indent(36.0).space(6.0, 0.0).line_height(18.5));
+    let formatted = e.paragraph_attrs();
+    assert_eq!((formatted[0].right_indent, formatted[0].space_before, formatted[0].space_after, formatted[0].line_height), (36.0, Some(6.0), Some(0.0), 18.5));
+    let saved = e.history_json(32, 64 * 1024).expect("history json");
+    let mut fresh = TextEdit::from_parts("one\ntwo", vec![], vec![]);
+    fresh.set_paragraph_attrs(formatted.clone());
+    assert!(fresh.restore_history_json(&saved));
+    fresh.undo();
+    assert_eq!(fresh.paragraph_attrs(), vec![ParagraphAttrs::default(); 2]);
+    fresh.redo();
+    assert_eq!(fresh.paragraph_attrs(), formatted, "the redo brings every field back");
+}
+
+#[test]
+fn a_paragraph_stored_before_room_and_line_height_were_kept_reads_without_them() {
+    let old = serde_json::json!([1, 2, 10.0, -5.0, true, null, 7]);
+    let a = crate::paragraph::attrs_from_json(&old).expect("an old paragraph reads");
+    assert_eq!(a, ParagraphAttrs::default().style(1).align(rune_text::ParagraphAlign::Right).indent(10.0, -5.0).page_break_before(true).id(7));
+}
