@@ -642,6 +642,8 @@ policy changes are applied in the same mutation phase.
   state and `.on_submit(..)` runs on Enter. Views can read the focused field's caret rect with
   `Cx::caret(key)` and its selection line rects with `Cx::field_selection_rects(key)` (tracked
   through layout reads and `memo`, empty when unfocused, caret-only, composing, or secure).
+  `Cx::field_range_rect(key, range)` gives the first line box of any bytes of a field, focused
+  or not, so a search that keeps the keyboard in its own field can scroll a hit into view.
   Handlers and headless callers can map a window point to a UTF-8 byte offset in any non-secure
   text or text field with `Tx::text_offset_at(key, x, y, f)` and
   `Runtime::text_offset_at(key, x, y)`.
