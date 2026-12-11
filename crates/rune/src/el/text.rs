@@ -605,6 +605,7 @@ impl El {
             t.wrap = false;
             t.wrap_anywhere = false;
             t.max_lines = 0;
+            t.flags.set(crate::el::text_spec::TextFlags::CLIP, false);
             cut(t);
         }
         self.style.set_flex_shrink(1.0);
@@ -685,6 +686,21 @@ impl El {
             if t.cold.fade_em != em {
                 t.cold.fade_em = em;
             }
+        })
+    }
+    /// One line, cut with a hard edge at the element's padding box when wider than it: no
+    /// ellipsis and no fade, as CSS `overflow: clip` with `text-overflow: clip`. With a fixed
+    /// size, [`El::align`] and [`El::align_y`], one text node is a whole table or spreadsheet
+    /// cell, with no box around it to align and clip it.
+    ///
+    /// ```no_run
+    /// # use rune::{Align, text};
+    /// let cell = text("1,234.50").size(80.0, 20.0).px(4.0).align(Align::End).align_y(Align::Center).truncate_clip();
+    /// ```
+    pub fn truncate_clip(self) -> Self {
+        self.one_line(|t| {
+            (t.truncate, t.truncate_fade) = (false, true);
+            t.flags.set(crate::el::text_spec::TextFlags::CLIP, true);
         })
     }
     /// Streaming word reveal (see [`TextSpec::reveal`]).
