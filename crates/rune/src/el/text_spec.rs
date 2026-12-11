@@ -45,7 +45,7 @@ pub struct TextSpec {
     pub(crate) selectable: bool,
     pub(crate) redacted: bool,
     pub(crate) wrap_anywhere: bool,
-    /// Packed internal booleans (`GREEDY`, `SELECTABLE_CURSOR`), keeping `TextSpec` at 224 bytes
+    /// Packed internal booleans (`GREEDY`, `SELECTABLE_CURSOR`, `CLIP`), keeping `TextSpec` at 224 bytes
     /// without allocating `TextCold` on plain selectable text.
     pub(crate) flags: TextFlags,
     /// See [`El::exact_lines`](crate::El::exact_lines): the height is its lines' own, unrounded,
@@ -67,6 +67,9 @@ impl TextFlags {
     /// [`El::selectable`](crate::El::selectable) gave the element its `Cursor::Text`, which an
     /// [`El::selection_enabled`](crate::El::selection_enabled)`(false)` subtree takes back.
     pub(crate) const SELECTABLE_CURSOR: u8 = 1 << 1;
+    /// See [`El::truncate_clip`](crate::El::truncate_clip): the one-line cut is a hard edge at
+    /// the padding box, not a fade at the content box.
+    pub(crate) const CLIP: u8 = 1 << 2;
 
     #[inline(always)]
     pub(crate) const fn has(self, bit: u8) -> bool { self.0 & bit != 0 }
@@ -307,6 +310,10 @@ impl TextSpec {
 
     #[inline(always)]
     pub(crate) const fn greedy(&self) -> bool { self.flags.has(TextFlags::GREEDY) }
+
+    /// [`El::truncate_clip`](crate::El::truncate_clip): one line cut hard at the padding box.
+    #[inline(always)]
+    pub(crate) const fn hard_clip(&self) -> bool { self.truncate_fade && self.flags.has(TextFlags::CLIP) }
 
     /// Borrowed read-only layout inputs for `rune-text`.
     pub(crate) fn as_text_input(&self, scale: f32, input: bool) -> crate::text::TextInput<'_> {

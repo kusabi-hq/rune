@@ -1008,7 +1008,9 @@ impl RuntimeCore {
         let n = &self.tree.nodes[i];
         let (Some(spec), Some(layout)) = (&n.text, n.text_layout.as_ref().and_then(TextLayout::single)) else { return None };
         if !(spec.truncate_fade || spec.cold.live.is_some()) { return None; }
-        let ins = n.inset.map(|v| v * sc * s);
+        // `El::truncate_clip` cuts at the padding box, as a cell's edge does; the rest at the content box.
+        let inset = if spec.hard_clip() { [0.0; 4] } else { n.inset };
+        let ins = inset.map(|v| v * sc * s);
         let mut bounds = [r[0] + ins[0], r[1] + ins[1], r[2] - ins[2], r[3] - ins[3]];
         // Layout width already includes display scale `s`; bounds also include the
         // element/ancestor transform `sc`. Compare both after that transform. A text fades
@@ -1017,7 +1019,7 @@ impl RuntimeCore {
         // new layout (`animate_layout`, a flight) is short until it lands. A text that fits
         // isn't clipped by either.
         let exact = r_exact[2] - r_exact[0] - ins[0] - ins[2];
-        let laid_out = (n.local.w - n.inset[0] - n.inset[2]).max(0.0) * s;
+        let laid_out = (n.local.w - inset[0] - inset[2]).max(0.0) * s;
         let overflows = layout.full_width() > laid_out + 0.5
             && layout.full_width() * sc > (bounds[2] - bounds[0]).max(exact) + 0.5 * sc;
         // A right-to-left paragraph runs out past its left edge.
@@ -1046,7 +1048,7 @@ impl RuntimeCore {
         {
             let mut widths = fade;
             let mut origins = fade_origin;
-            if spec.truncate_fade && overflows {
+            if spec.truncate_fade && !spec.hard_clip() && overflows {
                 let width = (spec.style.size * spec.cold.fade_em * sc * s).min((bounds[2] - bounds[0]).max(0.0)).clamp(0.0, 65504.0);
                 // The fade is where the text is cut: the end of its own paragraph, which runs out
                 // past the box on that side. An Arabic title in a left-to-right row fades on the

@@ -1,0 +1,1 @@
+- Text: added `El::truncate_clip`, one line cut with a hard edge at the element's padding box (no ellipsis, no fade), so a fixed-size text with `El::align` and `El::align_y` is a whole table or spreadsheet cell in one layout node instead of a clipping box around a text.
