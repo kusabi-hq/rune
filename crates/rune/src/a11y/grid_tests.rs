@@ -1,16 +1,12 @@
 //! A grid's cells are named by column letter and read row by row across panes.
 
 use accesskit::{NodeId, Role, TreeUpdate};
+use rustc_hash::FxHashMap;
 
-use crate::{Cx, El, Env, Runtime, col, row, text};
+use crate::{AccessibilityLink, Cx, El, Env, Runtime, col, row, text};
 
 fn node<'a>(tree: &'a TreeUpdate, key: &str) -> &'a accesskit::Node {
     tree.nodes.iter().find(|(_, n)| n.author_id() == Some(key)).map(|(_, n)| n).unwrap_or_else(|| panic!("no node {key}"))
-}
-
-fn keys_of(tree: &TreeUpdate, parent: &str) -> Vec<String> {
-    let by_id = |id: &NodeId| tree.nodes.iter().find(|(i, _)| i == id).map(|(_, n)| n.author_id().unwrap_or("").to_string()).unwrap_or_default();
-    node(tree, parent).children().iter().map(by_id).collect()
 }
 
 fn cell(key: &'static str, r: usize, c: usize, letter: &'static str) -> El {
@@ -45,27 +41,44 @@ fn column_letters_reach_the_accesskit_tree_and_its_dump() {
 }
 
 #[test]
-fn reading_order_interleaves_panes_row_by_row() {
+fn reading_order_interleaves_panes_row_by_row_and_reaches_the_adapter() {
     struct S { ordered: bool }
     // Two unnamed panes, as a sheet with a frozen column draws: the frozen one holds column A of
-    // every row, the other the rest. Tree order is pane by pane.
+    // every row, the other the rest, each cell a `gridcell` of the grid. Tree order is pane by
+    // pane; the order (row times the column count, plus the column) makes it row by row.
     fn view(s: &S, _: &mut Cx<S>) -> El {
-        let pane = |pane_no: i64, keys: [&'static str; 2]| {
-            col().children(keys.into_iter().enumerate().map(move |(r, k)| {
-                let line = row().key(k).role("row").row_index(r + 1).child(text(k));
-                if s.ordered { line.reading_order((r as i64 + 1) * 10 + pane_no) } else { line }
-            }))
+        let cell = |r: usize, c: usize, key: &'static str| {
+            let e = text(key).key(key).role("gridcell").row_index(r).column_index(c);
+            if s.ordered { e.reading_order((r * 10 + c) as i64) } else { e }
         };
         col().size(400.0, 200.0).child(
-            col().key("sheet").role("grid").label("Sheet")
-                .child(pane(0, ["a1", "a2"]))
-                .child(pane(1, ["b1", "b2"])),
+            col().key("sheet").role("grid").label("Sheet").row_count(2).column_count(2)
+                .child(col().children([cell(1, 1, "a1"), cell(2, 1, "a2")]))
+                .child(col().children([cell(1, 2, "b1"), cell(2, 2, "b2")])),
         )
     }
     let mut rt = Runtime::new(S { ordered: false }, view, (400.0, 200.0), Env::new(true, 1.0));
     rt.frame(0.0);
-    assert_eq!(keys_of(&rt.accessibility_tree(), "sheet"), ["a1", "a2", "b1", "b2"], "tree order without an order");
+    let mut link = AccessibilityLink::new();
+    link.activate();
+    let mut sent: FxHashMap<NodeId, accesskit::Node> = FxHashMap::default();
+    let take = |update: accesskit::TreeUpdate, sent: &mut FxHashMap<NodeId, accesskit::Node>| {
+        for (id, node) in update.nodes { sent.insert(id, node); }
+    };
+    let order = |sent: &FxHashMap<NodeId, accesskit::Node>| -> Vec<String> {
+        let sheet = sent.values().find(|n| n.author_id() == Some("sheet")).expect("the grid");
+        sheet.children().iter().map(|id| sent[id].author_id().unwrap_or("").to_string()).collect()
+    };
+    take(link.service(&mut rt, "Window").expect("initial tree"), &mut sent);
+    assert_eq!(order(&sent), ["a1", "a2", "b1", "b2"], "tree order without an order");
+
     rt.update(|s, _| s.ordered = true);
     rt.frame(1.0 / 60.0);
-    assert_eq!(keys_of(&rt.accessibility_tree(), "sheet"), ["a1", "b1", "a2", "b2"], "row by row with one");
+    take(link.service(&mut rt, "Window").expect("the order changed the grid's children"), &mut sent);
+    assert_eq!(order(&sent), ["a1", "b1", "a2", "b2"], "row by row with an order");
+
+    rt.update(|s, _| s.ordered = false);
+    rt.frame(2.0 / 60.0);
+    take(link.service(&mut rt, "Window").expect("and back"), &mut sent);
+    assert_eq!(order(&sent), ["a1", "a2", "b1", "b2"]);
 }

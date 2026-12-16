@@ -615,8 +615,9 @@ impl El {
     /// children, or the nodes of its unnamed descendants that reach it. An element without an
     /// order stays where the tree puts it; those with one fill the positions of those that have
     /// one, in ascending order of `order` (ties in tree order). A grid built of several panes
-    /// gives its rows the row number (times a pane count, plus the pane) so a reader goes through
-    /// them row by row, not pane by pane.
+    /// gives its cells (`gridcell`, `columnheader`, `rowheader`, directly under the grid) the
+    /// order `row * column_count + column` so a reader goes through them row by row, not pane by
+    /// pane.
     pub fn reading_order(mut self, order: i64) -> Self {
         self.cold_mut().a11y.more().reading_order = Some(order);
         self
