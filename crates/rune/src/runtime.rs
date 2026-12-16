@@ -83,6 +83,7 @@ mod motion;
 mod node_index;
 use node_index::NodeIndex;
 mod pages_read;
+mod range_read;
 mod paint;
 mod paint_probe;
 mod pick;
