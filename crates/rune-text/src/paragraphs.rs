@@ -65,6 +65,14 @@ impl TextLayout {
         }
     }
 
+    /// Each page's `(top_pt, height_pt, section)` when laid out with `El::page_sections`.
+    pub fn page_spans(&self) -> &[(f32, f32, u16)] {
+        match self {
+            TextLayout::Single(_) => &[],
+            TextLayout::Paragraphs(p) => &p.page_spans,
+        }
+    }
+
     pub fn view(&self) -> TextFlow<'_> {
         match self {
             TextLayout::Single(l) => TextFlow::Single(l),
@@ -117,6 +125,8 @@ pub struct ParagraphLayout {
     rich: Option<RichKeyed>,
     /// While some of its paragraphs wait to be shaped: what shapes them.
     lazy: Option<Rc<Lazy>>,
+    /// Per-page `(top_pt, height_pt, section)` when laid out with per-section page metrics.
+    pub(super) page_spans: Vec<(f32, f32, u16)>,
 }
 
 impl ParagraphLayout {
@@ -905,7 +915,7 @@ impl TextSystem {
             // The text its lines index, which the page breaks inside it are found in.
             let words = &content[a..b];
             let laid_text: Cow<str> = if isolates.is_empty() || !words.contains(crate::PAGE_BREAK) { Cow::Borrowed(words) } else { Cow::Owned(with_isolates(words, &isolates)) };
-            let mut placed = self.place_on_page(&pager, y, k == 0, &own, shape, layout, height, kept, again.is_some(), blocks, (para_indent, style.size), scale, max_width, &laid_text);
+            let mut placed = self.place_on_page(&mut pager, y, k == 0, &own, shape, layout, height, kept, again.is_some(), blocks, (para_indent, style.size), scale, max_width, &laid_text);
             // Without paragraph attributes an empty line's caret stays at its left edge, whatever the field's alignment.
             if spec.flow.is_none() { placed.paged.shape = paged::Shape::NONE; }
             let py = if spec.flow.is_some() { (placed.top + placed.lead).round() as f32 } else if want_frac != 0.0 { y.floor() as f32 } else { y.round() as f32 };
@@ -928,6 +938,7 @@ impl TextSystem {
             style, scale, wrap_anywhere: spec.wrap_anywhere, cache_key, style_key, forced, start_flow, ascii,
         }));
         let text_indent_px = line_break::indent_px(spec.text_indent, scale);
-        (ParagraphLayout { paragraphs, width, full_width, height: pager.field_end(y) as f32, max_width, align, text_indent: spec.text_indent, text_indent_px, whole, shaped_epoch: self.shaped_epoch, newline, blank_box, disjoint_spans, keyed, rich, lazy }, fresh)
+        let page_spans = pager.page_spans();
+        (ParagraphLayout { paragraphs, width, full_width, height: pager.field_end(y) as f32, max_width, align, text_indent: spec.text_indent, text_indent_px, whole, shaped_epoch: self.shaped_epoch, newline, blank_box, disjoint_spans, keyed, rich, lazy, page_spans }, fresh)
     }
 }

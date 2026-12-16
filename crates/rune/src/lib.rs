@@ -94,7 +94,7 @@ pub use edit::MarkSize;
 pub use edit::MediaKey;
 pub use edit::Modifier;
 pub use edit::Mods;
-pub use edit::PageFlow;
+pub use edit::{PageFlow, PageSection};
 pub use edit::PAGE_BREAK;
 pub use edit::ParagraphAlign;
 pub use edit::ParagraphAttrs;

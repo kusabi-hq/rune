@@ -26,7 +26,7 @@ fn input<'a>(content: &'a str, blocks: &'a [Block], style: TextStyle, dir: TextD
 /// `inp` as a document field's: paragraph attributes, one for each paragraph, and the key a
 /// field takes from them (text laid out under the same key is the same layout).
 fn document<'a>(mut inp: TextInput<'a>, attrs: &'a [ParagraphAttrs], key: u64) -> TextInput<'a> {
-    inp.flow = Some(Flowed { styles: &[], page: None, attrs, key, styles_key: 1 });
+    inp.flow = Some(Flowed { styles: &[], page: None, page_sections: &[], attrs, key, styles_key: 1 });
     inp
 }
 
@@ -469,7 +469,7 @@ fn room_below_a_paragraph_that_runs_past_its_pages_end_starts_the_next_paragraph
     let style = TextStyle::new(8.0, 400.0).lh(10.0).mono();
     let styles = [ParagraphStyle::new(style).space(3.0, 25.0)];
     let mut spec = rich_input("a\nb\nc\nd", &[], style, false, TextDir::Auto);
-    spec.flow = Some(Flowed { styles: &styles, page: Some(PageFlow::new(100.0, 0.0)), attrs: &[], key: 1, styles_key: 1 });
+    spec.flow = Some(Flowed { styles: &styles, page: Some(PageFlow::new(100.0, 0.0)), page_sections: &[], attrs: &[], key: 1, styles_key: 1 });
     let mut ts = mono_text_system();
     let tl = ts.layout_text(&spec, true, 1.0, Some(300.0), Alignment::Start, None);
     let p = &as_paragraphs(&tl).paragraphs;
@@ -602,7 +602,7 @@ fn a_span_moved_with_the_tail_that_now_starts_before_the_edit_lays_out_as_a_fres
 fn tops(content: &str, styles: &[ParagraphStyle], attrs: &[ParagraphAttrs], max_w: f32) -> Vec<(f32, f32)> {
     let style = TextStyle::new(8.0, 400.0).lh(10.0).mono();
     let mut spec = rich_input(content, &[], style, false, TextDir::Auto);
-    spec.flow = Some(Flowed { styles, page: Some(PageFlow::new(1000.0, 0.0)), attrs, key: 1, styles_key: 1 });
+    spec.flow = Some(Flowed { styles, page: Some(PageFlow::new(1000.0, 0.0)), page_sections: &[], attrs, key: 1, styles_key: 1 });
     let tl = mono_text_system().layout_text(&spec, true, 1.0, Some(max_w), Alignment::Start, None);
     as_paragraphs(&tl).paragraphs.iter().map(|p| (p.y, p.height)).collect()
 }
@@ -668,7 +668,7 @@ fn a_page_break_inside_a_paragraph_starts_the_next_page_and_two_leave_one_empty(
     let style = TextStyle::new(8.0, 400.0).lh(10.0).mono();
     let caret_top = |text: &str, at: usize| {
         let mut spec = rich_input(text, &[], style, false, TextDir::Auto);
-        spec.flow = Some(Flowed { styles: &[], page: Some(PageFlow::new(100.0, 20.0)), attrs: &[], key: 1, styles_key: 1 });
+        spec.flow = Some(Flowed { styles: &[], page: Some(PageFlow::new(100.0, 20.0)), page_sections: &[], attrs: &[], key: 1, styles_key: 1 });
         let tl = mono_text_system().layout_text(&spec, true, 1.0, Some(300.0), Alignment::Start, None);
         (tl.view().caret(at, Affinity::Downstream, 1.0).y0, as_paragraphs(&tl).height)
     };

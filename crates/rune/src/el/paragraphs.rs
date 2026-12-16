@@ -58,6 +58,15 @@ impl El {
         self
     }
 
+    /// On a [`text_input`] with [`El::page_flow`]: per-section page heights and gaps, indexed by
+    /// each paragraph's [`ParagraphAttrs::section`](crate::ParagraphAttrs).
+    pub fn page_sections(mut self, sections: impl Into<Rc<[crate::PageSection]>>) -> El {
+        let Some(t) = self.text.as_mut() else { return self };
+        t.cold.page_sections = Some(sections.into());
+        t.rekey_flow();
+        self
+    }
+
     /// Lays out each newline-ended line as its own `Layout`, reusing
     /// unchanged lines across commits (shaping only changed lines; per-commit keying still hashes
     /// each line when spans are present, and long plain/colour-only ASCII interiors in a

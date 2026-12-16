@@ -7,15 +7,25 @@
 //! them on their page with no mapping of its own.
 
 use super::*;
-use crate::{PageFlow, ParagraphAlign, ParagraphStyle, PAGE_BREAK};
+use crate::{PageFlow, PageSection, ParagraphAlign, ParagraphStyle, PAGE_BREAK};
+
+#[derive(Clone, Copy)]
+struct BuiltPage {
+    top_pt: f32,
+    height_pt: f32,
+    top: f64,
+    bottom: f64,
+    section: u16,
+}
 
 /// A field's pages in device px. Page `i`'s top is its point position (`PageFlow::page_top`)
 /// rounded once, and its bottom the point position of its end rounded the same way, so the
 /// rounding never adds up from one page to the next and the app's sheets, drawn from the same
 /// points, stay within half a pixel of the text on every page.
-#[derive(Clone, Copy)]
-struct Pages {
+struct Pages<'a> {
     flow: PageFlow,
+    sections: &'a [PageSection],
+    built: Vec<BuiltPage>,
     scale: f32,
     /// A page and the gap after it, unrounded.
     stride: f64,
@@ -23,24 +33,68 @@ struct Pages {
     keep: bool,
 }
 
-impl Pages {
-    fn of(spec: &TextInput<'_>, scale: f32) -> Option<Pages> {
-        let flow = spec.flow?.page?;
+impl<'a> Pages<'a> {
+    fn of(spec: &TextInput<'a>, scale: f32) -> Option<Pages<'a>> {
+        let flowed = spec.flow?;
+        let flow = flowed.page?;
         let keep = flow.keep_lines;
         let flow = PageFlow::new(flow.height.max(1.0 / scale), flow.gap.max(0.0));
-        Some(Pages { flow, scale, stride: f64::from((flow.height + flow.gap) * scale), keep })
+        Some(Pages {
+            flow,
+            sections: flowed.page_sections,
+            built: Vec::new(),
+            scale,
+            stride: f64::from((flow.height + flow.gap) * scale),
+            keep,
+        })
     }
 
-    fn top_of(self, page: usize) -> f64 {
+    fn section_spec(&self, section: u16) -> PageSection {
+        let s = self.sections.get(section as usize).or_else(|| self.sections.last()).copied().unwrap_or(PageSection::new(self.flow.height, 0.0, self.flow.gap));
+        PageSection { height: s.height.max(1.0 / self.scale), gap_before: s.gap_before.max(0.0), gap_after: s.gap_after.max(0.0) }
+    }
+
+    fn ensure(&mut self, page: usize, section: u16) {
+        if self.sections.is_empty() {
+            return;
+        }
+        while self.built.len() <= page {
+            let next_spec = self.section_spec(section);
+            let top_pt = if let Some(&prev) = self.built.last() {
+                let prev_spec = self.section_spec(prev.section);
+                prev.top_pt + prev.height_pt + prev_spec.gap_after + next_spec.gap_before
+            } else {
+                0.0
+            };
+            let top = f64::from((top_pt * self.scale).round());
+            let bottom = f64::from(((top_pt + next_spec.height) * self.scale).round());
+            self.built.push(BuiltPage { top_pt, height_pt: next_spec.height, top, bottom, section });
+        }
+    }
+
+    fn top_of(&self, page: usize) -> f64 {
+        if let Some(p) = self.built.get(page) {
+            return p.top;
+        }
         f64::from((self.flow.page_top(page) * self.scale).round())
     }
 
-    fn bottom_of(self, page: usize) -> f64 {
+    fn bottom_of(&self, page: usize) -> f64 {
+        if let Some(p) = self.built.get(page) {
+            return p.bottom;
+        }
         f64::from(((self.flow.page_top(page) + self.flow.height) * self.scale).round())
     }
 
     /// The page `y` is on, or the one before the gap it is in.
-    fn index(self, y: f64) -> usize {
+    fn index(&self, y: f64) -> usize {
+        if !self.sections.is_empty() {
+            if self.built.is_empty() {
+                return 0;
+            }
+            let pos = self.built.partition_point(|p| p.top <= y);
+            return pos.saturating_sub(1);
+        }
         let mut page = (y / self.stride).floor().max(0.0) as usize;
         while page > 0 && self.top_of(page) > y { page -= 1; }
         while self.top_of(page + 1) <= y { page += 1; }
@@ -53,11 +107,12 @@ pub(super) struct Own {
     before: f64,
     pub(super) after: f64,
     page_break: bool,
+    section: u16,
 }
 
 /// What a field of paragraph styles and pages keeps as it lays its paragraphs out.
 pub(super) struct Pager<'a> {
-    pages: Option<Pages>,
+    pages: Option<Pages<'a>>,
     styles: &'a [ParagraphStyle],
     /// Where the last paragraph ended, before the room below it.
     ended: f64,
@@ -79,7 +134,7 @@ impl<'a> Pager<'a> {
         let px = |pt: f32| f64::from((pt * scale).round());
         let before = attrs.space_before.or(own.map(|o| o.space_before)).unwrap_or(0.0);
         let after = attrs.space_after.or(own.map(|o| o.space_after)).unwrap_or(0.0);
-        let room = Own { before: px(before), after: px(after), page_break: attrs.page_break_before };
+        let room = Own { before: px(before), after: px(after), page_break: attrs.page_break_before, section: attrs.section };
         (room, style, style.line_px() * scale)
     }
 
@@ -92,7 +147,16 @@ impl<'a> Pager<'a> {
 
     /// The field's height once its last paragraph is placed: whole pages and their gaps, or `y`.
     pub(super) fn field_end(&self, y: f64) -> f64 {
-        self.pages.map_or(y, |p| p.bottom_of(p.index((self.ended - 1.0).max(0.0))))
+        self.pages.as_ref().map_or(y, |p| p.bottom_of(p.index((self.ended - 1.0).max(0.0))))
+    }
+
+    /// Each built page's `(top_pt, height_pt, section)` when per-section pages are active.
+    pub(super) fn page_spans(&self) -> Vec<(f32, f32, u16)> {
+        self.pages
+            .as_ref()
+            .filter(|p| !p.built.is_empty())
+            .map(|p| p.built.iter().map(|b| (b.top_pt, b.height_pt, b.section)).collect())
+            .unwrap_or_default()
     }
 }
 
@@ -174,7 +238,7 @@ impl TextSystem {
     /// above them (the last layout's, when `kept` moved the same lines and `layout` is not new).
     /// A locked atom is one block as tall as the app made it, its label in the middle.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn place_on_page(&mut self, pager: &Pager<'_>, y: f64, first: bool, own: &Own, shape: Shape, layout: Rc<Layout<Ink>>, height: f32, kept: Option<&Paragraph>, fresh: bool, blocks: &[Block], (indent, size): (f32, f32), scale: f32, max_width: Option<f32>, text: &str) -> Placed {
+    pub(super) fn place_on_page(&mut self, pager: &mut Pager<'_>, y: f64, first: bool, own: &Own, shape: Shape, layout: Rc<Layout<Ink>>, height: f32, kept: Option<&Paragraph>, fresh: bool, blocks: &[Block], (indent, size): (f32, f32), scale: f32, max_width: Option<f32>, text: &str) -> Placed {
         let total = shape.atom.map_or(height, |h| h.max(height));
         let lead = f64::from(((total - height) / 2.0).round());
         let breaks = if shape.atom.is_none() && pager.pages.is_some() { page_breaks(&layout, text) } else { Vec::new() };
@@ -216,16 +280,24 @@ fn page_breaks(layout: &Layout<Ink>, text: &str) -> Vec<u32> {
 /// With [`Pages::keep`], the line that starts a page is never the paragraph's second (its
 /// first would stand alone at the page's end: an orphan) nor its last (a widow): one more line
 /// goes with it, or the whole paragraph.
-fn place(pager: &Pager<'_>, y: f64, first: bool, own: &Own, height: f32, breaks: &[u32], lines: impl FnOnce() -> Vec<(f32, f32)>) -> Spot {
-    let Some(p) = pager.pages else { return Spot { top: y + own.before, gaps: Vec::new() } };
+fn place(pager: &mut Pager<'_>, y: f64, first: bool, own: &Own, height: f32, breaks: &[u32], lines: impl FnOnce() -> Vec<(f32, f32)>) -> Spot {
+    let Some(p) = pager.pages.as_mut() else { return Spot { top: y + own.before, gaps: Vec::new() } };
+    p.ensure(0, own.section);
     let mut y = y;
     // What came before ended on a page, and its room below ran past the page's end, or on into
     // the gap: both rooms are dropped and this paragraph starts the next page.
     let last = p.index((pager.ended - 1.0).max(0.0));
-    if y >= p.bottom_of(last) { y = p.top_of(last + 1); }
+    if y >= p.bottom_of(last) {
+        p.ensure(last + 1, own.section);
+        y = p.top_of(last + 1);
+    }
     let forced = own.page_break && !first;
     let mut page = p.index(y);
-    if forced && y > p.top_of(page) { page += 1; y = p.top_of(page); }
+    if forced && y > p.top_of(page) {
+        page += 1;
+        p.ensure(page, own.section);
+        y = p.top_of(page);
+    }
     let flowed = y == p.top_of(page) && !forced && !first;
     // A paragraph that starts its page, with the room above it or without: its first line can't
     // move off that page, or the page would stand blank.
@@ -263,11 +335,13 @@ fn place(pager: &Pager<'_>, y: f64, first: bool, own: &Own, height: f32, breaks:
         // The next page's top, or the first one below a line so tall it ran past that: a line
         // never moves up over the one before it.
         page += 1;
+        p.ensure(page, own.section);
         let mut next = p.top_of(page);
         if j > 0 {
             let at = line_top(j, top, shift);
             while next < at {
                 page += 1;
+                p.ensure(page, own.section);
                 next = p.top_of(page);
             }
         }

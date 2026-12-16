@@ -97,6 +97,8 @@ pub struct ParagraphAttrs {
     pub line_height: f32,
     /// Starts the paragraph on a new page of a field with `El::page_flow`.
     pub page_break_before: bool,
+    /// Section index for multi-section page flows (`El::page_sections`); 0 by default.
+    pub section: u16,
     /// A locked atom this many points tall: the paragraph's text is its label, the caret steps
     /// over it as one character, a selection covers it whole and deleting it is one edit.
     pub atom: Option<f32>,
@@ -158,6 +160,11 @@ impl ParagraphAttrs {
         self
     }
 
+    pub fn section(mut self, section: u16) -> Self {
+        self.section = section;
+        self
+    }
+
     /// A locked atom `height` points tall.
     pub fn atom(mut self, height: f32) -> Self {
         self.atom = Some(height);
@@ -169,8 +176,8 @@ impl ParagraphAttrs {
         self
     }
 
-    fn bits(&self) -> (LayoutBits, [Option<u32>; 2], bool, Option<u32>, u64) {
-        (self.layout_bits(), self.space_bits(), self.page_break_before, self.atom.map(f32::to_bits), self.id)
+    fn bits(&self) -> (LayoutBits, [Option<u32>; 2], bool, u16, Option<u32>, u64) {
+        (self.layout_bits(), self.space_bits(), self.page_break_before, self.section, self.atom.map(f32::to_bits), self.id)
     }
 
     fn space_bits(&self) -> [Option<u32>; 2] {
@@ -189,7 +196,7 @@ impl ParagraphAttrs {
     /// What the field's layout depends on: everything but the id.
     #[doc(hidden)]
     pub fn flow_bits(&self) -> impl std::hash::Hash {
-        (self.layout_bits(), self.space_bits(), self.page_break_before, self.atom.map(f32::to_bits))
+        (self.layout_bits(), self.space_bits(), self.page_break_before, self.section, self.atom.map(f32::to_bits))
     }
 
     /// Takes `head`'s look: its style, alignment, indents and line height. A soft line keeps its
@@ -263,6 +270,21 @@ impl PageFlow {
     /// The top of page `page` (from 0) in points from the field's top.
     pub fn page_top(self, page: usize) -> f32 {
         page as f32 * (self.height + self.gap)
+    }
+}
+
+/// Vertical page metrics in points for one section of a multi-section paged field
+/// (`El::page_sections`): text area height, top margin above it, and bottom margin + desk gap below.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageSection {
+    pub height: f32,
+    pub gap_before: f32,
+    pub gap_after: f32,
+}
+
+impl PageSection {
+    pub fn new(height: f32, gap_before: f32, gap_after: f32) -> Self {
+        Self { height, gap_before, gap_after }
     }
 }
 

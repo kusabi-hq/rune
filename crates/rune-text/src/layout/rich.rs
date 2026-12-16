@@ -33,6 +33,8 @@ pub struct TextInput<'a> {
 pub struct Flowed<'a> {
     pub styles: &'a [ParagraphStyle],
     pub page: Option<PageFlow>,
+    /// Per-section page metrics (`El::page_sections`); empty when every page shares `page`.
+    pub page_sections: &'a [PageSection],
     /// Each paragraph's attributes; empty when none carries any.
     pub attrs: &'a [ParagraphAttrs],
     /// A hash of the three, part of the text's shape key.

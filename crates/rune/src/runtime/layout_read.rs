@@ -30,7 +30,7 @@ use std::rc::Rc;
 
 use super::*;
 use super::key_index::{self, KeyIndex};
-use super::pages_read::PAGES;
+use super::pages_read::{PAGE_SPAN, PAGES};
 use super::range_read::RANGE;
 
 #[path = "selection/rects.rs"]
@@ -466,6 +466,7 @@ impl RuntimeCore {
     pub(super) fn layout_of(&self, nodes: &[Node], index: Option<&KeyIndex>, key: &str) -> Option<[f32; 4]> {
         if key == SELECTION || key.starts_with(ANCHOR) || field_selection_read_key(key).is_some() { return None; }
         if let Some(key) = key.strip_prefix(PAGES) { return self.pages_of(nodes, index, key); }
+        if let Some(rest) = key.strip_prefix(PAGE_SPAN) { return self.page_span_of(nodes, index, rest); }
         if let Some(rest) = key.strip_prefix(RANGE) { return self.range_of(nodes, index, rest); }
         let (key, scrolled) = key.strip_prefix(WINDOW).map_or((key, false), |key| (key, true));
         let first = match index {

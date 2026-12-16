@@ -176,6 +176,8 @@ pub(crate) struct TextCold {
     pub(crate) paragraph_styles: Option<std::rc::Rc<[crate::edit::ParagraphStyle]>>,
     /// [`El::page_flow`](crate::El::page_flow).
     pub(crate) page_flow: Option<crate::edit::PageFlow>,
+    /// [`El::page_sections`](crate::El::page_sections): per-section page heights and gaps.
+    pub(crate) page_sections: Option<std::rc::Rc<[crate::edit::PageSection]>>,
     /// [`El::list_labels`](crate::El::list_labels): each paragraph's list label, by index.
     pub(crate) list_labels: Option<std::rc::Rc<[Option<std::rc::Rc<str>>]>>,
     /// [`El::atom_colors`](crate::El::atom_colors): a locked atom's fill and border.
@@ -225,6 +227,7 @@ impl Empty for TextCold {
         secure_revealed: false,
         paragraph_styles: None,
         page_flow: None,
+        page_sections: None,
         list_labels: None,
         atom_colors: None,
         attrs: Vec::new(),
@@ -296,6 +299,12 @@ impl TextSpec {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         c.paragraph_styles.as_deref().hash(&mut h);
         c.page_flow.map(|p| (p.height.to_bits(), p.gap.to_bits(), p.keep_lines)).hash(&mut h);
+        if let Some(secs) = c.page_sections.as_deref() {
+            secs.len().hash(&mut h);
+            for s in secs {
+                (s.height.to_bits(), s.gap_before.to_bits(), s.gap_after.to_bits()).hash(&mut h);
+            }
+        }
         c.styles_key = h.finish() | 1;
         for a in &c.attrs {
             a.flow_bits().hash(&mut h);
@@ -305,7 +314,14 @@ impl TextSpec {
 
     /// Its paragraph styles and page flow, as `rune-text` lays them out.
     pub(crate) fn flow(&self) -> Option<crate::text::Flowed<'_>> {
-        self.flowed().then(|| crate::text::Flowed { styles: self.cold.paragraph_styles.as_deref().unwrap_or(&[]), page: self.cold.page_flow, attrs: &self.cold.attrs, key: self.cold.flow_key, styles_key: self.cold.styles_key })
+        self.flowed().then(|| crate::text::Flowed {
+            styles: self.cold.paragraph_styles.as_deref().unwrap_or(&[]),
+            page: self.cold.page_flow,
+            page_sections: self.cold.page_sections.as_deref().unwrap_or(&[]),
+            attrs: &self.cold.attrs,
+            key: self.cold.flow_key,
+            styles_key: self.cold.styles_key,
+        })
     }
 
     #[inline(always)]
