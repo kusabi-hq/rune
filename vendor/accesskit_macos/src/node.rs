@@ -32,6 +32,7 @@ use std::rc::{Rc, Weak};
 use crate::{
     context::Context,
     filters::filter,
+    grid,
     long_text::{Text, Unit, bounding_boxes, byte_at_point, drawn_state, long_text},
     util::*,
 };
@@ -1213,6 +1214,14 @@ declare_class!(
         fn rows(&self) -> Option<Id<NSArray<PlatformNode>>> {
             self.resolve_with_context(|node, _, context| {
                 let wrapper = NodeWrapper(node);
+                if grid::is_grid_role(node.role()) {
+                    return Some(NSArray::from_vec(
+                        grid::rows(node)
+                            .into_iter()
+                            .map(|row| context.get_or_create_platform_node(row.id()))
+                            .collect::<Vec<Id<PlatformNode>>>(),
+                    ));
+                }
                 if !wrapper.is_container_with_selectable_children() {
                     return None;
                 }
@@ -1221,6 +1230,70 @@ declare_class!(
                     .map(|child| context.get_or_create_platform_node(child.id()))
                     .collect::<Vec<Id<PlatformNode>>>();
                 Some(NSArray::from_vec(platform_nodes))
+            })
+            .flatten()
+        }
+
+        // Rune: a grid's size, and a cell's place in it, as VoiceOver reads "row 3, column 2 of
+        // 1,048,576 by 16,384" and the cell's headers.
+        #[method(accessibilityRowCount)]
+        fn row_count(&self) -> NSInteger {
+            self.resolve(|node| {
+                node.data().row_count().map_or(0, |n| NSInteger::try_from(n).unwrap_or(NSInteger::MAX))
+            })
+            .unwrap_or(0)
+        }
+
+        #[method(accessibilityColumnCount)]
+        fn column_count(&self) -> NSInteger {
+            self.resolve(|node| {
+                node.data().column_count().map_or(0, |n| NSInteger::try_from(n).unwrap_or(NSInteger::MAX))
+            })
+            .unwrap_or(0)
+        }
+
+        #[method(accessibilityRowIndexRange)]
+        fn row_index_range(&self) -> NSRange {
+            self.resolve(|node| {
+                grid::place_of(node).map_or(NSRange::new(0, 0), |c| NSRange::new(c.row, c.row_span()))
+            })
+            .unwrap_or_else(|| NSRange::new(0, 0))
+        }
+
+        #[method(accessibilityColumnIndexRange)]
+        fn column_index_range(&self) -> NSRange {
+            self.resolve(|node| {
+                grid::place_of(node).map_or(NSRange::new(0, 0), |c| NSRange::new(c.column, c.column_span()))
+            })
+            .unwrap_or_else(|| NSRange::new(0, 0))
+        }
+
+        #[method_id(accessibilityColumnHeaderUIElements)]
+        fn column_header_elements(&self) -> Option<Id<NSArray<PlatformNode>>> {
+            self.resolve_with_context(|node, _, context| {
+                let found = if grid::is_grid_role(node.role()) {
+                    grid::headers(node, Role::ColumnHeader)
+                } else {
+                    grid::headers_of(node, Role::ColumnHeader)
+                };
+                Some(NSArray::from_vec(
+                    found.into_iter().map(|h| context.get_or_create_platform_node(h.id())).collect::<Vec<Id<PlatformNode>>>(),
+                ))
+            })
+            .flatten()
+        }
+
+        #[method_id(accessibilityRowHeaderUIElements)]
+        fn row_header_elements(&self) -> Option<Id<NSArray<PlatformNode>>> {
+            self.resolve_with_context(|node, _, context| {
+                let found = if grid::is_grid_role(node.role()) {
+                    grid::headers(node, Role::RowHeader)
+                } else {
+                    grid::headers_of(node, Role::RowHeader)
+                };
+                Some(NSArray::from_vec(
+                    found.into_iter().map(|h| context.get_or_create_platform_node(h.id())).collect::<Vec<Id<PlatformNode>>>(),
+                ))
             })
             .flatten()
         }
@@ -1374,6 +1447,25 @@ declare_class!(
                 if selector == sel!(isAccessibilitySelected) {
                     let wrapper = NodeWrapper(node);
                     return wrapper.is_item_like();
+                }
+                if selector == sel!(accessibilityRowCount)
+                    || selector == sel!(accessibilityColumnCount)
+                {
+                    return grid::is_grid_role(node.role());
+                }
+                if selector == sel!(accessibilityRowIndexRange)
+                    || selector == sel!(accessibilityColumnIndexRange)
+                {
+                    return grid::is_cell_role(node.role()) && grid::containing_grid(&node).is_some();
+                }
+                if selector == sel!(accessibilityColumnHeaderUIElements)
+                    || selector == sel!(accessibilityRowHeaderUIElements)
+                {
+                    return grid::is_grid_role(node.role())
+                        || (grid::is_cell_role(node.role()) && grid::containing_grid(&node).is_some());
+                }
+                if selector == sel!(accessibilityRows) && grid::is_grid_role(node.role()) {
+                    return true;
                 }
                 if selector == sel!(accessibilityRows)
                     || selector == sel!(accessibilitySelectedRows)

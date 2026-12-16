@@ -593,6 +593,8 @@ impl RuntimeCore {
         let root_walk = Walk { clip_y: [0.0, self.viewport.1], ..Walk::default() };
         slots.push(Slot { id: ROOT, element: None, walk: root_walk, role: Role::Window, print: 0, live_sig: None, set_size: None });
         let mut kids = Vec::with_capacity(n_nodes / 2 + 2);
+        // `El::reading_order` of each of `kids`, when any element has one.
+        let mut orders: Vec<(usize, i64)> = Vec::new();
         let mut walk = vec![root_walk; n_nodes];
         let mut scrollers = Vec::new();
         let mut long_fields = Vec::new();
@@ -668,6 +670,9 @@ impl RuntimeCore {
                         slots[w.slot].set_size = Some((size, level));
                     }
                 }
+                if let Some(order) = n.a11y.more.as_ref().and_then(|m| m.reading_order) {
+                    orders.push((kids.len(), order));
+                }
                 kids.push((w.slot, id));
                 if focused == Some(i) {
                     focus = self.link_focus().filter(|&k| n.text.as_ref().is_some_and(|t| k < t.cold.links.len()))
@@ -678,6 +683,7 @@ impl RuntimeCore {
             }
             walk[i] = w;
         }
+        Self::a11y_apply_reading_order(&mut kids, &orders);
         // The root: its title, size, scale and the tooltip showing.
         let tip = self.help_tooltip().map_or(0, |(t, r)| mix(hash_str(t), r.iter().fold(0, |h, v| mix(h, v.to_bits() as u64))));
         let title = self.host.window_title.current().map_or(0, hash_str);
@@ -691,6 +697,20 @@ impl RuntimeCore {
             s.print = mix(mix(s.print, kid_prints[k]), s.set_size.map_or(0, |(n, _)| n as u64 + 1));
         }
         Found { slots, kids, focus, scrollers, long_fields, modal_hidden_live }
+    }
+
+    /// `El::reading_order`: among each parent's children, those with an order take the positions
+    /// those children held, in ascending order (ties keep tree order); the rest stay where they are.
+    fn a11y_apply_reading_order(kids: &mut [(usize, AkId)], orders: &[(usize, i64)]) {
+        if orders.is_empty() { return; }
+        let mut by_parent: rustc_hash::FxHashMap<usize, Vec<(usize, i64)>> = rustc_hash::FxHashMap::default();
+        for &(pos, order) in orders { by_parent.entry(kids[pos].0).or_default().push((pos, order)); }
+        for group in by_parent.values() {
+            let mut sorted = group.clone();
+            sorted.sort_by_key(|&(pos, order)| (order, pos));
+            let ids: Vec<AkId> = sorted.iter().map(|&(pos, _)| kids[pos].1).collect();
+            for (&(pos, _), id) in group.iter().zip(ids) { kids[pos].1 = id; }
+        }
     }
 
     /// The nodes of `found` whose `changed` flag is set, built, with their lines and links:

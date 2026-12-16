@@ -356,7 +356,7 @@ impl SvgPathSink for PathSink {
 /// segments of at most 90° each, following W3C SVG 2 Appendix B.2.4 / B.2.5, and appends them
 /// to `path`.
 #[allow(clippy::too_many_arguments)]
-fn arc_to_cubics(
+pub(super) fn arc_to_cubics(
     path: &mut Path,
     from: [f32; 2],
     rx: f32,

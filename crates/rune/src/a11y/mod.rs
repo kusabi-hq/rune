@@ -25,6 +25,8 @@ mod dump_tests;
 pub(crate) mod node;
 pub(crate) mod roles;
 #[cfg(test)]
+mod grid_tests;
+#[cfg(test)]
 mod tests;
 mod text;
 pub(crate) mod tree;

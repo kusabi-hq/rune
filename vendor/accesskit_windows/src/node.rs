@@ -31,6 +31,7 @@ use windows::{
 use crate::{
     context::Context,
     filters::{filter, filter_with_root_exception},
+    grid,
     long_text::{Text, byte_at_point, long_text},
     text::PlatformRange as PlatformTextRange,
     util::*,
@@ -709,6 +710,39 @@ impl NodeWrapper<'_> {
         self.node.is_container_with_selectable_children()
     }
 
+    fn is_grid_pattern_supported(&self) -> bool {
+        grid::is_grid_role(self.node.role())
+    }
+
+    fn grid_row_count(&self) -> i32 {
+        self.node.data().row_count().map_or(0, |n| n.try_into().unwrap_or(i32::MAX))
+    }
+
+    fn grid_column_count(&self) -> i32 {
+        self.node.data().column_count().map_or(0, |n| n.try_into().unwrap_or(i32::MAX))
+    }
+
+    fn is_grid_item_pattern_supported(&self) -> bool {
+        matches!(self.node.role(), Role::Cell | Role::GridCell | Role::ColumnHeader | Role::RowHeader)
+            && grid::containing_grid(self.node).is_some()
+    }
+
+    fn grid_item_row(&self) -> i32 {
+        grid::place_of(self.node).map_or(0, |c| c.row.try_into().unwrap_or(i32::MAX))
+    }
+
+    fn grid_item_column(&self) -> i32 {
+        grid::place_of(self.node).map_or(0, |c| c.column.try_into().unwrap_or(i32::MAX))
+    }
+
+    fn grid_item_row_span(&self) -> i32 {
+        self.node.data().row_span().and_then(|n| n.try_into().ok()).unwrap_or(1)
+    }
+
+    fn grid_item_column_span(&self) -> i32 {
+        self.node.data().column_span().and_then(|n| n.try_into().ok()).unwrap_or(1)
+    }
+
     fn is_multiselectable(&self) -> bool {
         self.node.is_multiselectable()
     }
@@ -843,6 +877,10 @@ fn enqueue_property_change(
     IScrollItemProvider,
     ISelectionItemProvider,
     ISelectionProvider,
+    IGridProvider,
+    IGridItemProvider,
+    ITableProvider,
+    ITableItemProvider,
     ITextProvider,
     ITextProvider2,
     IExpandCollapseProvider,
@@ -932,6 +970,17 @@ impl PlatformNode {
         self.with_tree_and_context(|tree, context| {
             let node = self.node(tree)?;
             f(node, tree.state(), context)
+        })
+    }
+
+    /// Rune: the nodes `pick` finds from this one, as a UI Automation array.
+    fn headers_array(&self, pick: impl for<'a> FnOnce(NodeRef<'a>) -> Vec<NodeRef<'a>>) -> Result<*mut SAFEARRAY> {
+        self.resolve_with_context(|node, context| {
+            let found: Vec<IUnknown> = pick(node)
+                .into_iter()
+                .filter_map(|h| context.get_or_create_platform_node(h.id()).into_interface::<IRawElementProviderSimple>().cast::<IUnknown>().ok())
+                .collect();
+            Ok(safe_array_from_com_slice(&found))
         })
     }
 
@@ -1497,6 +1546,57 @@ patterns! {
                     .collect();
                 Ok(safe_array_from_com_slice(&selection))
             })
+        }
+    )),
+    (UIA_GridPatternId, IGridProvider, IGridProvider_Impl, is_grid_pattern_supported, (
+        (UIA_GridRowCountPropertyId, RowCount, grid_row_count, i32),
+        (UIA_GridColumnCountPropertyId, ColumnCount, grid_column_count, i32)
+    ), (
+        fn GetItem(&self, row: i32, column: i32) -> Result<IRawElementProviderSimple> {
+            self.resolve_with_context(|node, context| {
+                let (Ok(row), Ok(column)) = (usize::try_from(row), usize::try_from(column)) else {
+                    return Err(Error::from(E_INVALIDARG));
+                };
+                grid::cell_at(&node, row, column)
+                    .map(|cell| context.get_or_create_platform_node(cell.id()).into_interface())
+                    .ok_or_else(|| Error::from(E_INVALIDARG))
+            })
+        }
+    )),
+    (UIA_GridItemPatternId, IGridItemProvider, IGridItemProvider_Impl, is_grid_item_pattern_supported, (
+        (UIA_GridItemRowPropertyId, Row, grid_item_row, i32),
+        (UIA_GridItemColumnPropertyId, Column, grid_item_column, i32),
+        (UIA_GridItemRowSpanPropertyId, RowSpan, grid_item_row_span, i32),
+        (UIA_GridItemColumnSpanPropertyId, ColumnSpan, grid_item_column_span, i32)
+    ), (
+        fn ContainingGrid(&self) -> Result<IRawElementProviderSimple> {
+            self.resolve_with_context(|node, context| {
+                grid::containing_grid(&node)
+                    .map(|g| context.get_or_create_platform_node(g.id()).into_interface())
+                    .ok_or_else(element_not_available)
+            })
+        }
+    )),
+    (UIA_TablePatternId, ITableProvider, ITableProvider_Impl, is_grid_pattern_supported, (), (
+        fn GetRowHeaders(&self) -> Result<*mut SAFEARRAY> {
+            self.headers_array(|node| grid::headers(&node, Role::RowHeader))
+        },
+
+        fn GetColumnHeaders(&self) -> Result<*mut SAFEARRAY> {
+            self.headers_array(|node| grid::headers(&node, Role::ColumnHeader))
+        },
+
+        fn RowOrColumnMajor(&self) -> Result<RowOrColumnMajor> {
+            Ok(RowOrColumnMajor_RowMajor)
+        }
+    )),
+    (UIA_TableItemPatternId, ITableItemProvider, ITableItemProvider_Impl, is_grid_item_pattern_supported, (), (
+        fn GetRowHeaderItems(&self) -> Result<*mut SAFEARRAY> {
+            self.headers_array(|node| grid::headers_of(&node, Role::RowHeader))
+        },
+
+        fn GetColumnHeaderItems(&self) -> Result<*mut SAFEARRAY> {
+            self.headers_array(|node| grid::headers_of(&node, Role::ColumnHeader))
         }
     )),
     (UIA_TextPatternId, ITextProvider, ITextProvider_Impl, is_text_pattern_supported, (), (

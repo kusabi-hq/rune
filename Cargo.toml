@@ -153,8 +153,10 @@ parley_engine = { path = "vendor/parley_engine" }
 # pattern, its lines answered from its value when a reader asks (`src/long_text.rs`); and item roles
 # read their own `size_of_set` before falling back to `size_of_set_from_container`, so levelled
 # items in a flat tree report their own level's set size without leaking container sizes onto
-# containers. Re-made by `scripts/vendor-accesskit-windows.sh <version>` when AccessKit is bumped;
-# apps that build Rune patch it too.
+# containers; and grid, grid item, table and table item patterns (`src/grid.rs`) over AccessKit's
+# row and column indices, so Narrator reads a cell's place, its headers and a sheet's size. Re-made by
+# `scripts/vendor-accesskit-windows.sh <version>` when AccessKit is bumped; apps that build Rune patch
+# it too.
 accesskit_windows = { path = "vendor/accesskit_windows" }
 # accesskit_atspi_common as published plus `vendor/accesskit_atspi_common.patch`: item roles read
 # their own `size_of_set` before falling back to `size_of_set_from_container`, so levelled items in
@@ -169,7 +171,9 @@ accesskit_atspi_common = { path = "vendor/accesskit_atspi_common" }
 # children, focused element and hit test leave the adapter alone off the main thread, which AppKit
 # calls them on while the process queries itself, so they answer from the superclass instead of
 # racing or panicking on the main thread's borrow; and a field past Rune's 64 KiB text-run limit keeps
-# its line, string and selection ranges, answered from its value when a reader asks. Re-made by
+# its line, string and selection ranges, answered from its value when a reader asks; and a grid answers
+# AppKit's row count, column count, rows and header elements, and its cells their row and column index
+# ranges (`src/grid.rs`), so VoiceOver reads "row 3, column 2" and the headers. Re-made by
 # `scripts/vendor-accesskit-macos.sh <version>` when AccessKit is bumped; apps that build Rune patch it too.
 accesskit_macos = { path = "vendor/accesskit_macos" }
 

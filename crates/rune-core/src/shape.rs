@@ -492,6 +492,36 @@ impl Path {
         self
     }
 
+    /// An elliptical arc from the current point to `to`, as SVG's `A` command: `radii` are the
+    /// ellipse's, `rotation` is its x-axis rotation in degrees, and `large_arc` and `sweep` pick
+    /// which of the four arcs that reach `to` (`sweep` runs clockwise on screen, y down). Radii
+    /// too small to reach `to` grow until they do; a zero radius or a `to` at the current point
+    /// draws a straight line to it or nothing. A full circle takes two arcs.
+    ///
+    /// ```
+    /// use rune_core::Color;
+    /// use rune_core::shape::{Path, Shape};
+    ///
+    /// // A pie slice of a quarter of a circle of radius 50 around (60, 60): from twelve o'clock
+    /// // clockwise to three o'clock.
+    /// let slice = Path::new()
+    ///     .move_to([60.0, 60.0])
+    ///     .line_to([60.0, 10.0])
+    ///     .arc_to([50.0, 50.0], 0.0, false, true, [110.0, 60.0])
+    ///     .close();
+    /// assert_eq!(slice, Path::from_svg("M60 60 L60 10 A50 50 0 0 1 110 60 Z"));
+    /// let _ = Shape::new().fill_path(&slice, Color::WHITE);
+    /// ```
+    pub fn arc_to(mut self, radii: [f32; 2], rotation: f32, large_arc: bool, sweep: bool, to: [f32; 2]) -> Path {
+        let from = self.last();
+        self.current();
+        if from == to {
+            return self;
+        }
+        svg_path::arc_to_cubics(&mut self, from, radii[0], radii[1], rotation, large_arc, sweep, to);
+        self
+    }
+
     /// Adds the closed polygon through `points` as its own subpath, after any before it: an
     /// outline, then the holes or islands that go with it. Fewer than two points add nothing.
     ///

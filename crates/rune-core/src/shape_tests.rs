@@ -369,3 +369,58 @@ fn curved_bezier_ring_and_touching_hole_triangulate_without_overlap() {
     let hole_area = 0.5 * 50.0 * 75.0;
     assert!((area(&vt, &tt) - (10_000.0 - hole_area)).abs() < 1e-1, "got {}", area(&vt, &tt));
 }
+
+fn on_circle(points: &[[f32; 2]], centre: [f32; 2], r: f32) -> bool {
+    points.iter().all(|p| (((p[0] - centre[0]).powi(2) + (p[1] - centre[1]).powi(2)).sqrt() - r).abs() < 0.2)
+}
+
+#[test]
+fn arc_to_matches_svg_arcs_and_stays_on_the_circle() {
+    let centre = [60.0, 60.0];
+    for (large, sweep) in [(false, true), (false, false), (true, true), (true, false)] {
+        let by_api = Path::new().move_to([60.0, 10.0]).arc_to([50.0, 50.0], 0.0, large, sweep, [110.0, 60.0]);
+        let flag = |b: bool| u8::from(b);
+        let by_svg = Path::from_svg(&format!("M60 10 A50 50 0 {} {} 110 60", flag(large), flag(sweep)));
+        assert_eq!(by_api, by_svg, "large={large} sweep={sweep}");
+    }
+    // Clockwise on screen from twelve to three o'clock passes the upper right. The large arc to
+    // the same end is on the circle around (110, 10) and goes three quarters of the way round it.
+    let short = Path::new().move_to([60.0, 10.0]).arc_to([50.0, 50.0], 0.0, false, true, [110.0, 60.0]);
+    let pts = &short.subpaths[0].points;
+    assert_eq!(*pts.first().unwrap(), [60.0, 10.0]);
+    assert_eq!(*pts.last().unwrap(), [110.0, 60.0]);
+    assert!(on_circle(pts, centre, 50.0));
+    assert!(pts.iter().all(|p| p[0] >= 59.9 && p[1] <= 60.1), "the upper right quarter only: {pts:?}");
+    let long = Path::new().move_to([60.0, 10.0]).arc_to([50.0, 50.0], 0.0, true, true, [110.0, 60.0]);
+    let pts = &long.subpaths[0].points;
+    assert!(on_circle(pts, [110.0, 10.0], 50.0));
+    assert!(pts.iter().any(|p| p[0] > 155.0), "three quarters reach the far right");
+}
+
+#[test]
+fn arc_to_degenerate_cases_and_growing_radii() {
+    // Same point: nothing is added. Zero radius: a straight line. Too small a radius grows.
+    let start = Path::new().move_to([10.0, 10.0]);
+    assert_eq!(start.clone().arc_to([5.0, 5.0], 0.0, false, true, [10.0, 10.0]), start);
+    let line = start.clone().arc_to([0.0, 5.0], 0.0, false, true, [30.0, 10.0]);
+    assert_eq!(line, Path::new().move_to([10.0, 10.0]).line_to([30.0, 10.0]));
+    let grown = start.arc_to([1.0, 1.0], 0.0, false, true, [30.0, 10.0]);
+    let pts = &grown.subpaths[0].points;
+    assert_eq!(*pts.last().unwrap(), [30.0, 10.0]);
+    assert!(on_circle(pts, [20.0, 10.0], 10.0), "a half circle of radius 10: {pts:?}");
+}
+
+#[test]
+fn arc_to_makes_a_pie_slice_that_fills() {
+    let slice = Path::new().move_to([60.0, 60.0]).line_to([60.0, 10.0]).arc_to([50.0, 50.0], 0.0, false, true, [110.0, 60.0]).close();
+    let shape = Shape::new().fill_path(&slice, Color::WHITE);
+    assert!(!shape.is_empty());
+    assert_eq!(shape.ops.len(), 1, "one fill for the whole slice");
+}
+
+#[test]
+fn arc_to_opens_a_subpath_after_a_closed_one() {
+    let p = Path::new().move_to([0.0, 0.0]).line_to([10.0, 0.0]).line_to([10.0, 10.0]).close().arc_to([5.0, 5.0], 0.0, false, true, [20.0, 0.0]);
+    assert_eq!(p.subpaths.len(), 2);
+    assert_eq!(p.subpaths[1].points[0], [10.0, 10.0]);
+}

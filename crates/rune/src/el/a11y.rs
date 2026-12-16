@@ -176,6 +176,13 @@ pub(crate) struct A11yMore {
     pub row_index: Option<usize>,
     /// 1-based column index of a `row`, `cell`, `gridcell`, `columnheader` or `rowheader` (`El::column_index`).
     pub column_index: Option<usize>,
+    /// How a row is named where its number is not what a reader should say (`El::row_index_text`).
+    pub row_index_text: Option<Cow<'static, str>>,
+    /// How a column is named where its number is not what a reader should say, such as a
+    /// spreadsheet's `B` (`El::column_index_text`).
+    pub column_index_text: Option<Cow<'static, str>>,
+    /// Where among its siblings this element is read (`El::reading_order`).
+    pub reading_order: Option<i64>,
     /// Whether a `listbox`, `tree`, `grid` or `tablist` allows multiple selected items (`El::multiselectable`).
     pub multiselectable: bool,
     /// Whether user input or selection is required (`El::required`).
@@ -587,6 +594,32 @@ impl El {
     /// `aria-colindex`), on a `row`, `cell`, `gridcell`, `columnheader` or `rowheader`.
     pub fn column_index(mut self, index: usize) -> Self {
         self.cold_mut().a11y.more().column_index = Some(index);
+        self
+    }
+    /// How this `row`, `cell`, `gridcell` or `rowheader` is named to a reader, where its number
+    /// is not the name (ARIA `aria-rowindextext`).
+    pub fn row_index_text(mut self, text: impl Into<Cow<'static, str>>) -> Self {
+        self.cold_mut().a11y.more().row_index_text = Some(text.into());
+        self
+    }
+    /// How this `cell`, `gridcell` or `columnheader` is named to a reader, where its number is
+    /// not the name (ARIA `aria-colindextext`): a spreadsheet's column `B`, not "column 2".
+    /// AccessKit carries it as `column_index_text`; Windows reports it in UI Automation's
+    /// `AriaProperties`. NSAccessibility has no such attribute: on macOS VoiceOver reads the
+    /// column's header, so give the `columnheader` the same text as its label.
+    pub fn column_index_text(mut self, text: impl Into<Cow<'static, str>>) -> Self {
+        self.cold_mut().a11y.more().column_index_text = Some(text.into());
+        self
+    }
+    /// The place this element takes among its accessibility siblings, which are its element
+    /// children, or the nodes of its unnamed descendants that reach it. An element without an
+    /// order stays where the tree puts it; those with one fill the positions of those that have
+    /// one, in ascending order of `order` (ties in tree order). A grid built of several panes
+    /// gives its cells (`gridcell`, `columnheader`, `rowheader`, directly under the grid) the
+    /// order `row * column_count + column` so a reader goes through them row by row, not pane by
+    /// pane.
+    pub fn reading_order(mut self, order: i64) -> Self {
+        self.cold_mut().a11y.more().reading_order = Some(order);
         self
     }
     /// The keyboard shortcut that does what this control does, as the platform writes it
