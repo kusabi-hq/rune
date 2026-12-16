@@ -21,6 +21,7 @@ mod interactive;
 mod keybind;
 mod kit_metrics;
 mod list_keyboard;
+mod menu_at_point;
 mod menu_description;
 mod menu_open;
 mod menu_submenu_keys;
