@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use rune_core::color::{Color, oklch, oklcha, srgb_decode, srgb_encode};
 
-pub use rune_text::{Baseline, Block, MAX_LIST_LEVEL, PageFlow, ParagraphAlign, ParagraphAttrs, ParagraphStyle};
+pub use rune_text::{Baseline, Block, MAX_LIST_LEVEL, PAGE_BREAK, PageFlow, ParagraphAlign, ParagraphAttrs, ParagraphStyle};
 
 /// An inline formatting mark stored alongside [`TextEdit::text`](super::TextEdit::text). More
 /// marks may come, so a `match` needs a `_` arm.

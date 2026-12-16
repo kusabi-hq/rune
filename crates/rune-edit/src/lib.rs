@@ -94,6 +94,7 @@ pub use model::MarkColor;
 pub use model::MarkRange;
 pub use model::MarkSize;
 pub use model::PageFlow;
+pub use model::PAGE_BREAK;
 pub use model::ParagraphAlign;
 pub use model::ParagraphAttrs;
 pub use model::ParagraphInfo;

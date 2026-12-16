@@ -66,7 +66,7 @@ fn split_attrs(mut a: ParagraphAttrs, id: u64) -> ParagraphAttrs {
 /// `a`'s fields as a stored history keeps them.
 pub(super) fn attrs_json(a: ParagraphAttrs) -> serde_json::Value {
     let align = match a.align { ParagraphAlign::Left => 0, ParagraphAlign::Center => 1, ParagraphAlign::Right => 2, ParagraphAlign::Justified => 3 };
-    serde_json::json!([a.style, align, a.indent, a.first_line_indent, a.page_break_before, a.atom, a.id])
+    serde_json::json!([a.style, align, a.indent, a.first_line_indent, a.page_break_before, a.atom, a.id, a.right_indent, a.space_before, a.space_after, a.line_height])
 }
 
 pub(super) fn attrs_from_json(v: &serde_json::Value) -> Option<ParagraphAttrs> {
@@ -74,6 +74,8 @@ pub(super) fn attrs_from_json(v: &serde_json::Value) -> Option<ParagraphAttrs> {
     let align = match v[1].as_u64()? { 0 => ParagraphAlign::Left, 1 => ParagraphAlign::Center, 2 => ParagraphAlign::Right, _ => ParagraphAlign::Justified };
     let mut a = ParagraphAttrs::default().style(v[0].as_u64()? as u16).align(align).indent(f(2)?, f(3)?).page_break_before(v[4].as_bool()?).id(v[6].as_u64()?);
     a.atom = f(5);
+    // A history stored before these fields were kept has none of them.
+    (a.right_indent, a.space_before, a.space_after, a.line_height) = (f(7).unwrap_or(0.0), f(8), f(9), f(10).unwrap_or(0.0));
     Some(a.clean())
 }
 

@@ -253,7 +253,7 @@ impl TextEdit {
         (0..=lb - la).all(|k| {
             // (A selection that ends at the start of its last line, a later one than the first, takes none of it.)
             let whole = (k > 0 || a == ra.start) && (k < lb - la || (b == rb.end && !(la < lb && b == rb.start)));
-            let kind = |x: ParagraphAttrs| (x.style, x.align, x.indent.to_bits(), x.first_line_indent.to_bits(), x.page_break_before, x.atom.map(f32::to_bits));
+            let kind = |x: ParagraphAttrs| x.id(0);
             !whole || (frag.blocks[k] == self.blocks[la + k] && (!self.attributed() || kind(frag.paragraph(k)) == kind(self.paragraph(la + k))))
         })
     }

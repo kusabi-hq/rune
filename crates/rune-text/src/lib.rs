@@ -56,6 +56,7 @@ pub use atlas::mask_cache;
 pub use block::Block;
 pub use block::MAX_LIST_LEVEL;
 pub use block::PageFlow;
+pub use block::PAGE_BREAK;
 pub use block::ParagraphAlign;
 pub use block::ParagraphAttrs;
 pub use block::ParagraphStyle;

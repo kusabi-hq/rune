@@ -338,6 +338,9 @@ impl El {
             .edit
             .display_pills()
             .into_iter()
+            // A pill that is only a line or page break has no chip to draw: its boxes would stand
+            // at the ends of two lines.
+            .filter(|(start, end, _)| !inp.edit.text.get(*start as usize..*end as usize).is_some_and(|t| t.chars().all(|c| matches!(c, '\u{2028}' | crate::PAGE_BREAK))))
             .map(|(start, end, id)| {
                 let st = inp.pill_style.as_ref().map(|f| f(id)).unwrap_or_default();
                 let image = inp.pill_image.as_ref().and_then(|f| f(id));

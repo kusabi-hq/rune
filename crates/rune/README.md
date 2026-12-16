@@ -2224,13 +2224,18 @@ example, and `spikes/paged/check.py` checks every point below headless.
   `Span::family`, `Span::highlight` and `Span::baseline`.
 - **Paragraph attributes** (`ParagraphAttrs`): beside its `Block`, each paragraph has a `style`
   (an index into `.paragraph_styles(vec![ParagraphStyle::new(text_style).space(before, after)])`),
-  an `align` (`ParagraphAlign::Left`, `Center`, `Right`, `Justified`), an `indent` and a
-  `first_line_indent` in points, `page_break_before`, an `id` and an `atom`. Read them with
+  an `align` (`ParagraphAlign::Left`, `Center`, `Right`, `Justified`), an `indent`, a
+  `first_line_indent` and a `right_indent` in points, `page_break_before`, an `id` and an
+  `atom`. `space_before`, `space_after` (`.space(before, after)`) and `line_height` set the
+  paragraph's room and line height in place of its style's: `None` and 0 keep the style's. A
+  soft line takes its paragraph's indents and line height with its style. Read them with
   `edit.paragraph(line)`, `edit.paragraph_attrs()`, `edit.active_paragraph()` and
   `edit.paragraphs()`; set all of them with `edit.set_paragraph_attrs(list)` or one with
   `edit.set_paragraph(line, attrs)` (neither is an edit); and format the paragraphs the
   selection touches, as one edit, with `edit.format_paragraphs(|a| a.align = ParagraphAlign::Center)`.
   A list item can be styled and indented too: its indent adds to its level's.
+  `.list_labels(labels)` gives each list item, by its paragraph's index, a label of the app's
+  own (`a)`, `1.1.`, `(i)`, a bullet character) in place of the field's count or bullet.
 - **Splitting and merging**: Return copies a paragraph's attributes to the new one, without
   its page break. After `edit.set_paragraph_ids(next)` the new paragraph takes `next` as its
   `id`, the one after it `next + 1`, and `edit.next_paragraph_id()` gives the counter back to
@@ -2279,7 +2284,9 @@ example, and `spikes/paged/check.py` checks every point below headless.
 - **Pages**: `.page_flow(PageFlow::new(page_height, gap))` lays the field's lines into pages. A
   line that doesn't fit its page moves whole to the next, and the caret, presses, selection
   boxes, caret follow and the input method's cursor rectangle follow it. A paragraph with
-  `page_break_before` starts a page. A paragraph's first two lines stay together and so do its
+  `page_break_before` starts a page, and inside a paragraph the line after a `PAGE_BREAK`
+  (U+2029, which the app puts into the text: typing and pasting never do) starts one; two in a
+  row leave an empty page. A paragraph's first two lines stay together and so do its
   last two (`PageFlow::keep_lines(false)` turns that off). The room above a paragraph is dropped
   at the top of a page it flowed onto and kept after a forced break. The field is always whole
   pages tall. `cx.pages("editor")` is its page count in the commit that changed it, so the

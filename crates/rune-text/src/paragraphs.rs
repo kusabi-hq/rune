@@ -310,7 +310,7 @@ impl<'a> TextFlow<'a> {
         // Where line breaking starts its first line, the right padding it keeps, and how much
         // room that leaves.
         let left = (p.pad[0] + p.shape.indent[0] + p.shape.indent[1]).max(0.0);
-        let right = if p.pad[1] > 0.0 { left } else { p.pad[1] };
+        let right = (if p.pad[1] > 0.0 { left } else { p.pad[1] }) + p.shape.indent[2].max(0.0);
         let rtl = p.flow == Flow::Rtl;
         // The side the text of its alignment stands on: its reading direction's start or end,
         // or the side an alignment names.
@@ -902,7 +902,10 @@ impl TextSystem {
                 (height, widths) = (if a == b { layout.height().max(line) } else { layout.height() }, [layout.width(), layout.full_width()]);
             }
             (width, full_width) = (width.max(widths[0]), full_width.max(widths[1]));
-            let mut placed = self.place_on_page(&pager, y, k == 0, &own, shape, layout, height, kept, again.is_some(), blocks, (para_indent, style.size), scale, max_width);
+            // The text its lines index, which the page breaks inside it are found in.
+            let words = &content[a..b];
+            let laid_text: Cow<str> = if isolates.is_empty() || !words.contains(crate::PAGE_BREAK) { Cow::Borrowed(words) } else { Cow::Owned(with_isolates(words, &isolates)) };
+            let mut placed = self.place_on_page(&pager, y, k == 0, &own, shape, layout, height, kept, again.is_some(), blocks, (para_indent, style.size), scale, max_width, &laid_text);
             // Without paragraph attributes an empty line's caret stays at its left edge, whatever the field's alignment.
             if spec.flow.is_none() { placed.paged.shape = paged::Shape::NONE; }
             let py = if spec.flow.is_some() { (placed.top + placed.lead).round() as f32 } else if want_frac != 0.0 { y.floor() as f32 } else { y.round() as f32 };

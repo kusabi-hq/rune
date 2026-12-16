@@ -441,3 +441,15 @@ mod live {
         assert!(rt_static.instances.iter().any(|q| q.params[1] == crate::render::KIND_IMAGE));
     }
 }
+
+#[test]
+fn a_pill_that_is_only_a_break_draws_no_chip() {
+    use crate::{Mark, MarkRange};
+    let text = "eins\u{2029}zwei wort";
+    let b = text.find('\u{2029}').unwrap();
+    let w = text.find("wort").unwrap();
+    let edit = TextEdit::from_parts(text, vec![MarkRange::new(b..b + 3, Mark::Pill("1:1".into())), MarkRange::new(w..w + 4, Mark::Pill("1:2".into()))], vec![]);
+    let e = text_input(&edit, TextStyle::new(14.0, 400.0));
+    let chips: Vec<(u32, u32)> = e.text.as_ref().unwrap().cold.pills.iter().map(|c| (c.start, c.end)).collect();
+    assert_eq!(chips, [(w as u32, w as u32 + 4)]);
+}

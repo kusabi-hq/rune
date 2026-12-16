@@ -176,6 +176,8 @@ pub(crate) struct TextCold {
     pub(crate) paragraph_styles: Option<std::rc::Rc<[crate::edit::ParagraphStyle]>>,
     /// [`El::page_flow`](crate::El::page_flow).
     pub(crate) page_flow: Option<crate::edit::PageFlow>,
+    /// [`El::list_labels`](crate::El::list_labels): each paragraph's list label, by index.
+    pub(crate) list_labels: Option<std::rc::Rc<[Option<std::rc::Rc<str>>]>>,
     /// [`El::atom_colors`](crate::El::atom_colors): a locked atom's fill and border.
     pub(crate) atom_colors: Option<(Color, Color)>,
     /// Each paragraph's attributes ([`TextEdit::paragraph_attrs`](crate::TextEdit::paragraph_attrs)); empty when none carries any.
@@ -223,6 +225,7 @@ impl Empty for TextCold {
         secure_revealed: false,
         paragraph_styles: None,
         page_flow: None,
+        list_labels: None,
         atom_colors: None,
         attrs: Vec::new(),
         flow_key: 0,

@@ -27,7 +27,7 @@ pub(crate) fn rebreak_at_y(layout: &mut Layout<Ink>, blocks: &[crate::Block], te
     let indent = indent_px(text_indent, scale);
     layout.set_text_indent(indent, parley::IndentOptions::default());
     if blocks.iter().any(|&b| b != crate::Block::Paragraph) || layout.inline_boxes().next().is_some() {
-        break_lines_with_blocks_at(layout, blocks, indent, font_size, scale, max_width, Vec::new(), y_frac, &[], [0.0; 2]);
+        break_lines_with_blocks_at(layout, blocks, indent, font_size, scale, max_width, Vec::new(), y_frac, &[], [0.0; 3]);
     } else if y_frac == 0.0 {
         layout.break_all_lines(max_width);
     } else {
@@ -39,13 +39,14 @@ pub(crate) fn rebreak_at_y(layout: &mut Layout<Ink>, blocks: &[crate::Block], te
 }
 
 /// [`rebreak`] of one paragraph of a document field. `own_indent` is the device px every line
-/// starts in from the left and the first line on top of that, and each of `gaps` is a line
+/// starts in from the left, the first line on top of that and every line ends in from the
+/// right, and each of `gaps` is a line
 /// (counted from the layout's first) and the device px its top moves down by, the lines after
 /// it with it. A paged field's paragraph that crosses a page's end is broken this way, so its
 /// caret, hit tests, selection boxes and glyphs all land on the page its lines are on.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rebreak_paragraph(layout: &mut Layout<Ink>, blocks: &[crate::Block], text_indent: f32, font_size: f32, scale: f32, max_width: Option<f32>, align: Alignment, own_indent: [f32; 2], gaps: &[(u32, f32)]) {
-    if gaps.is_empty() && own_indent == [0.0; 2] {
+pub(crate) fn rebreak_paragraph(layout: &mut Layout<Ink>, blocks: &[crate::Block], text_indent: f32, font_size: f32, scale: f32, max_width: Option<f32>, align: Alignment, own_indent: [f32; 3], gaps: &[(u32, f32)]) {
+    if gaps.is_empty() && own_indent == [0.0; 3] {
         return rebreak(layout, blocks, text_indent, font_size, scale, max_width, align);
     }
     let indent = indent_px(text_indent, scale);
@@ -77,7 +78,7 @@ pub(crate) fn break_new(layout: &mut Layout<Ink>, text: &str, blocks: &[crate::B
     if let (true, Some(width)) = (pretty, max_width) {
         let caps = super::pretty::caps(layout, text, font_size, scale, width);
         if !caps.is_empty() {
-            break_lines_capped(layout, &[], indent, font_size, scale, max_width, &caps, &mut Vec::new(), 0.0, &[], [0.0; 2]);
+            break_lines_capped(layout, &[], indent, font_size, scale, max_width, &caps, &mut Vec::new(), 0.0, &[], [0.0; 3]);
         }
     }
 }
@@ -95,7 +96,7 @@ pub(crate) fn break_lines_with_blocks(
     max_width: Option<f32>,
     caps: Vec<((usize, usize), f32)>,
 ) {
-    break_lines_with_blocks_at(layout, blocks, first_indent, font_size, scale, max_width, caps, 0.0, &[], [0.0; 2]);
+    break_lines_with_blocks_at(layout, blocks, first_indent, font_size, scale, max_width, caps, 0.0, &[], [0.0; 3]);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -109,7 +110,7 @@ fn break_lines_with_blocks_at(
     mut caps: Vec<((usize, usize), f32)>,
     y_frac: f64,
     gaps: &[(u32, f32)],
-    own_indent: [f32; 2],
+    own_indent: [f32; 3],
 ) {
     let pills = layout.inline_boxes().filter(|b| b.id & PILL_BOX != 0).count() / 2;
     let span_boxes = layout.inline_boxes().filter(|b| b.id & SPAN_BOX != 0).count();
@@ -140,7 +141,7 @@ fn break_lines_capped(
     out: &mut Vec<((usize, usize), f32)>,
     y_frac: f64,
     gaps: &[(u32, f32)],
-    own_indent: [f32; 2],
+    own_indent: [f32; 3],
 ) {
     out.clear();
     let mut line_no = 0u32;
@@ -157,7 +158,7 @@ fn break_lines_capped(
         // A paragraph's own indents add to its block's, its first-line one at its first line.
         let own = own_indent[0] + if line_in_para == 0 { own_indent[1] } else { 0.0 };
         let indent = (block_indent + own).max(0.0);
-        let right_pad = if blk == crate::Block::Code { indent } else { block_pad };
+        let right_pad = (if blk == crate::Block::Code { indent } else { block_pad }) + own_indent[2].max(0.0);
         let line_max = max_width
             .map_or(f32::MAX, |w| (w - indent - right_pad).max(1.0))
             .min(layout_max);
