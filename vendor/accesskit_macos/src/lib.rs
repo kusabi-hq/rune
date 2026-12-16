@@ -7,6 +7,7 @@
 
 mod context;
 mod filters;
+mod grid;
 mod long_text;
 mod node;
 mod util;
